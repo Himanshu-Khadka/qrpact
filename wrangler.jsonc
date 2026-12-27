@@ -12,14 +12,14 @@
     {
       "binding": "DB",
       "database_name": "qrpact",
-      "database_id": "YOUR_D1_DATABASE_UUID",
+      "database_id": "13e7ffc7-0cc9-414c-93d9-6ebe3b759c67",
       "migrations_dir": "migrations"
     }
   ],
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
-    "APP_ORIGIN": "https://qrpact.YOUR_SUBDOMAIN.workers.dev",
-    "SHORT_ORIGIN": "https://qrpact.YOUR_SUBDOMAIN.workers.dev",
+    "APP_ORIGIN": "https://qrpact.himanshukhadka78.workers.dev",
+    "SHORT_ORIGIN": "https://qrpact.himanshukhadka78.workers.dev",
     "SALES": "free"
   }
 }
