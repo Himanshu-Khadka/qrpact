@@ -1,0 +1,42 @@
+# Running QRpact on a small budget
+
+## Daily checks
+
+- Sign in with the private ADMIN_EMAIL. Under My codes → Operations, review the number of overdue safety checks, support requests, abuse reports and recent orders. The inbox displays up to 100 items per queue with open items first. Resolve items as you handle them.
+- Click the customer email to reply through your mail client. Resolving a request records its status. It does not send a message, transfer ownership, issue a refund or delete an account. Never request a login code or card details by email.
+- Optional ALERT_EMAIL receives counts of new requests, reports and overdue scans through Resend during hourly checks. This requires a working scheduler and email provider. Use separate external uptime monitoring for outages. The status page only tests the API and D1 connection.
+- Monitor Cloudflare usage and scheduled-job failures. Disable verbose logging of URLs, credentials, request bodies, cookies and visitor identifiers. Check provider retention settings. Application scan totals contain UTC date, approximate country, code ID and count. Repeat visits and bots count. HEAD requests and blocked links do not count.
+
+## Free-tier limits
+
+Static Pages assets avoid Worker invocations. Redirects, account requests and API calls consume Worker requests. Each counted scan costs a lookup and a database write, with additional quota costs for indexes. Free usage is shared across your account. Free limits may interrupt service. The recommended launch threshold is based on actual usage and headroom, not your customer count. Configure alerts before approaching limits. Budget for paid capacity before running out.
+
+Google Web Risk Lookup receives one check per anonymous download attempt with a valid target, creation or edit, plus roughly one per stored dynamic destination per day. Identical due destinations share a lookup. The minute cron processes up to 20 due records in a batch, so bursts or API outages can cause a backlog. Archived codes still work and need checks. At 100,000 free checks per month, about 3,300 distinct daily targets would consume nearly all of that before new downloads and edits. Monitor this separately from hosting and set billing alerts. Provider fees and quotas may change.
+
+- [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+- [D1 limits and pricing](https://developers.cloudflare.com/d1/platform/pricing/)
+- [Google Web Risk pricing](https://cloud.google.com/web-risk/pricing)
+- [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/)
+- [Resend pricing](https://resend.com/pricing)
+
+## Abuse and safety
+
+Review reported links as text. Avoid visiting a suspected malicious destination. Use a full printed URL in Operations to block or unblock a redirect. The owner cannot override an operator block by editing a destination. Safety checks can also independently block a URL. Resolve the report separately and provide an appeal route. A static QR bypasses the service after download, so QRpact cannot remotely disable one. Refer malicious destinations to the appropriate hosting provider.
+
+For abuse spikes, rate-limit only affected dashboard API paths. Do not place an interactive challenge on printed redirects or payment webhooks. Preserve the Cloudflare-provided IP header. The anonymous quota is per network, not a verified person. The QR is rendered in the browser, so a determined person can save a preview outside the download flow.
+
+## Customer care and privacy
+
+1. For a missed purchase, confirm the account used to start checkout. Look up its order in Lemon Squeezy. Verify store, payment status, variant, webhook signature configuration and the order reference. Retry delivery through the provider if needed. No one should pay twice for delayed activation.
+2. Process approved refunds in Lemon Squeezy. A signed order_refunded event recomputes plan access. Full refunds remove that grant, partial refunds are marked for review, and refunds never automatically destroy code data. Existing printed links continue unless independently blocked. Handle chargebacks and exceptions manually. Confirm the customer’s new plan and offer a data export.
+3. For ownership changes, verify the current inbox or use independent proof of payment and control of a previously verified domain. Avoid taking a support message as proof. Escalate unresolved ownership questions and never reveal another user’s account details.
+4. For privacy requests, verify control of the account, document the scope and respond within applicable legal deadlines. Supply the owner’s data over a private channel. For deletion, explain that printed links will stop working. Provide an export window, confirm cancellation separately and remove any custom hostname from Cloudflare after migration. Use a reviewed D1 transaction scoped to the verified owner. Remove sessions, OTPs, scan rows, codes and account details in foreign-key order. Retain only legally required order, dispute or audit records separately as necessary. Remove corresponding provider data where appropriate. Do not perform this irreversible action based on an unverified form.
+5. Closed tickets and reports are scheduled for deletion after 90 days. Review open requests, order history, audit history and backups periodically for retention and any required legal holds.
+
+## Backup and incident procedure
+
+- D1 includes a limited [Time Travel recovery window](https://developers.cloudflare.com/d1/reference/time-travel/). Check the current window on your plan. D1 recovery is separate from an independent backup.
+- After configuring a live deployment, run `npm run backup` from a private, authorized machine. It writes a restricted SQL file to .local/backups. It contains customer data and authentication records. Encrypt and store it separately under access control. Keep it out of public repositories, support attachments and website assets. Set a rotation and deletion schedule.
+- Test imports into a fresh, isolated D1 database with no external traffic. Verify sampled printed paths, account counts and custom hostnames. Before a production restoration, preserve the current state and evaluate changes since the snapshot. Invalidate restored sessions and challenges and reapply any privacy deletions, security blocks and payment updates.
+- During an outage, check domain renewal, DNS, TLS, Worker routes, quota errors, the D1 binding and the last deployment. Keep the original hostname and /r/ path intact. Roll back a bad release before changing data. Use a real device and a HEAD request to confirm recovery.
+- If the service must close, notify customers as early as practical. Pro users must already have printed links on their own hostname. Their CSV contains every printed URL and destination. The recovery server snapshot includes active custom paths only. Run it on a Node host behind TLS, preserve the Host header, check representative paths, then move DNS. The snapshot does not perform ongoing safety checks or analytics. QRpact-hosted URLs require the original domain to remain in service.

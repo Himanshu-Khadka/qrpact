@@ -1,0 +1,484 @@
+import { operations, isAdmin, support, notifyOperator } from "./operations";
+import site from "../site.json";
+import {
+  checkout,
+  sales,
+  digest,
+  domain,
+  emailCode,
+  expect,
+  Failure,
+  grant,
+  hex,
+  needed,
+  risk,
+  webhook,
+  type Env,
+} from "./services";
+import { darkEnough, normalize, type Account } from "../lib/shared";
+import type {
+  ExecutionContext,
+  ScheduledController,
+} from "@cloudflare/workers-types";
+const day = 86400;
+const time = () => Math.floor(Date.now() / 1000);
+const random = (length: number) =>
+  hex(crypto.getRandomValues(new Uint8Array(length)).buffer);
+const json = (
+  data: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) =>
+  Response.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store", ...headers },
+  });
+async function quota(e: Env, key: string, max: number, period = day) {
+  const window = Math.floor(time() / period);
+  const bucket = await digest(e.SERVICE_KEY + "|" + window + "|" + key);
+  const row = await e.DB.prepare(
+    "INSERT INTO quotas VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET count=count+1 RETURNING count",
+  )
+    .bind(bucket, (window + 1) * period)
+    .first<{ count: number }>();
+  expect(
+    row && row.count <= max,
+    "Limit reached. Please try again later.",
+    429,
+  );
+}
+async function api(req: Request, e: Env, action: string, demo: boolean) {
+  const db = e.DB;
+  const stmt = (q: string, ...args: (string | number)[]) =>
+    db.prepare(q).bind(...args);
+  const read = async () => {
+    expect(req.method === "POST", "POST required.", 405);
+    expect(
+      Number(req.headers.get("Content-Length")) <= 110000,
+      "Request too large.",
+      413,
+    );
+    const reader = req.body?.getReader();
+    const decode = new TextDecoder();
+    let raw = "",
+      bytes = 0;
+    while (reader) {
+      const part = await reader.read();
+      if (part.done) break;
+      bytes += part.value.length;
+      expect(bytes <= 110000, "Request too large.", 413);
+      raw += decode.decode(part.value, { stream: true });
+    }
+    raw += decode.decode();
+    expect(raw.length <= 110000, "Request too large.", 413);
+    return raw;
+  };
+  if (action === "health" && req.method === "GET") {
+    await e.DB.prepare("SELECT id FROM codes LIMIT 1").first();
+    return json({ ok: true, demo });
+  }
+  if (action === "webhook") {
+    await webhook(e, await read(), req.headers.get("x-signature") || "");
+    return json({ ok: true });
+  }
+  needed(e.SERVICE_KEY);
+  if (req.method === "POST") {
+    expect(
+      (demo || req.headers.get("origin") === e.APP_ORIGIN) &&
+        req.headers.get("content-type")?.split(";")[0] === "application/json",
+      "Invalid request origin or content type.",
+      403,
+    );
+  }
+  const client = req.headers.get("cf-connecting-ip") || "local";
+  const session = await digest(
+    req.headers
+      .get("cookie")
+      ?.match(/(?:^|;\s*)qrpact=([a-f0-9]{64})(?:;|$)/)?.[1] || "",
+  );
+  const cookie = (token = "") => ({
+    "Set-Cookie":
+      "qrpact=" +
+      token +
+      "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" +
+      (token ? 30 * day : 0) +
+      (demo ? "" : "; Secure"),
+  });
+  if (action === "state" && req.method !== "GET")
+    throw new Failure("GET required.", 405);
+  let b;
+  try {
+    b = action === "state" ? {} : JSON.parse(await read());
+  } catch (error) {
+    if (error instanceof Failure) throw error;
+    throw new Failure("Invalid JSON.");
+  }
+  expect(b && typeof b === "object", "Invalid request.");
+  if (action === "otp" || action === "verify") {
+    const email = String(b.email || "")
+      .trim()
+      .toLowerCase();
+    expect(
+      email.length <= 254 && /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(email),
+      "Enter a valid email address.",
+    );
+    await quota(e, action + "-ip" + client, 30, 600);
+    await quota(e, action + "-email" + email, action === "otp" ? 4 : 8, 600);
+    const key = (otp: string) =>
+      digest(e.SERVICE_KEY + "|" + email + "|" + otp);
+    if (action === "otp") {
+      const otp = String(
+        crypto.getRandomValues(new Uint32Array(1))[0] % 1000000,
+      ).padStart(6, "0");
+      await stmt(
+        "INSERT OR REPLACE INTO otp VALUES(?,?,?)",
+        email,
+        await key(otp),
+        time() + 600,
+      ).run();
+      if (!demo) await emailCode(e, email, otp);
+      return json(demo ? { otp } : { ok: true });
+    }
+    const result = await stmt(
+      "DELETE FROM otp WHERE email=? AND digest=? AND expires>?",
+      email,
+      await key(String(b.otp)),
+      time(),
+    ).run();
+    expect(result.meta.changes, "Invalid or expired code.", 401);
+    const token = random(32);
+    await db.batch([
+      stmt("INSERT OR IGNORE INTO accounts(email) VALUES(?)", email),
+      stmt(
+        "INSERT INTO sessions VALUES(?,?,?)",
+        await digest(token),
+        email,
+        time() + 30 * day,
+      ),
+    ]);
+    return json({ ok: true }, 200, cookie(token));
+  }
+  if (action === "logout") {
+    await stmt("DELETE FROM sessions WHERE digest=?", session).run();
+    return json({ ok: true }, 200, cookie());
+  }
+  if (action === "support") {
+    await quota(e, "help" + client, 8);
+    return json(await support(e, b));
+  }
+  if (action === "report") {
+    await quota(e, "report" + client, 10);
+    const link =
+      normalize(b.link) ||
+      (demo &&
+      typeof b.link === "string" &&
+      b.link.startsWith(e.SHORT_ORIGIN + "/r/")
+        ? b.link
+        : "");
+    expect(
+      link &&
+        typeof b.reason === "string" &&
+        b.reason.trim() &&
+        b.reason.length <= 500,
+      "Include a valid link and a brief explanation.",
+    );
+    await stmt(
+      "INSERT INTO reports(link,reason,created) VALUES(?,?,?)",
+      link,
+      b.reason.trim(),
+      time(),
+    ).run();
+    return json({ ok: true });
+  }
+  const check = async () => {
+    const target = normalize(b.target);
+    expect(target, "Enter a valid public website URL.");
+    expect(
+      !(await risk(e, target, demo)),
+      "This link was flagged as unsafe. Use another destination.",
+      422,
+    );
+    return target;
+  };
+  if (action === "static") {
+    await quota(e, "free" + client, 25);
+    return json({ target: await check() });
+  }
+  const a = await stmt(
+    "SELECT a.* FROM accounts a JOIN sessions s ON s.email=a.email WHERE s.digest=? AND s.expires>?",
+    session,
+    time(),
+  ).first<Account>();
+  if (action === "state") {
+    const codes = a
+      ? (
+          await stmt(
+            "SELECT c.id,c.origin,c.target,c.color,c.logo,c.created,c.unsafe,c.suspended,c.archived,c.name,c.folder,coalesce((SELECT sum(hits) FROM scans WHERE code=c.id),0) hits FROM codes c WHERE owner=? ORDER BY created DESC,rowid DESC",
+            a.email,
+          ).all()
+        ).results
+      : [];
+    const orders = a
+      ? (
+          await stmt(
+            "SELECT id,plan,paid_at,amount,currency,status,upgrade,receipt FROM orders WHERE email=? ORDER BY rowid DESC",
+            a.email,
+          ).all()
+        ).results
+      : [];
+    return json({
+      account: a,
+      codes,
+      demo,
+      orders,
+      sales: sales(e, demo),
+      admin: isAdmin(e, a?.email),
+    });
+  }
+  expect(a, "Please sign in to continue.", 401);
+  if (action === "ops") return json(await operations(e, a.email, b));
+  if (action === "logoutall") {
+    await stmt("DELETE FROM sessions WHERE email=?", a.email).run();
+    return json({ ok: true }, 200, cookie());
+  }
+  if (action === "checkout") {
+    expect(sales(e, demo) >= b.plan, "This plan is not available yet.", 503);
+    expect(
+      b.accept === site.policyDate,
+      "Read and accept the current terms before checkout.",
+    );
+    await stmt(
+      "UPDATE accounts SET accepted=?,accepted_at=? WHERE email=?",
+      site.policyDate,
+      time(),
+      a.email,
+    ).run();
+    expect(
+      [10, 100].includes(b.plan) && b.plan > a.plan,
+      "Choose an available plan.",
+    );
+    if (!demo) return json(await checkout(e, a, b.plan));
+    await grant(e, a.email, random(12), b.plan, {
+      amount: a.plan === 10 ? 3000 : b.plan === 100 ? 4900 : 1900,
+      currency: "USD",
+      status: "paid",
+      upgrade: a.plan === 10,
+      receipt: null,
+    });
+    return json({ demo: true });
+  }
+  if (action === "domain") {
+    await quota(e, "domain" + a.email, 25);
+    return json(await domain(e, a, b.host, demo));
+  }
+  if (action === "stats") {
+    const scans = await stmt(
+      "SELECT code,day,country,hits FROM scans JOIN codes ON codes.id=scans.code WHERE owner=? AND code=? ORDER BY day DESC,hits DESC",
+      a.email,
+      String(b.id),
+    ).all();
+    return json(scans.results);
+  }
+  expect(a.plan, "Choose a plan first.", 403);
+  await quota(e, "changes" + a.email, 500);
+  if (action === "archive") {
+    const result = await stmt(
+      "UPDATE codes SET archived=? WHERE id=? AND owner=?",
+      Number(!!b.archived),
+      String(b.id),
+      a.email,
+    ).run();
+    expect(result.meta.changes, "QR code not found.", 404);
+    return json({ ok: true });
+  }
+  const name = String(b.name || "").trim(),
+    folder = String(b.folder || "").trim();
+  expect(
+    name.length <= 80 && folder.length <= 48,
+    "Shorten the name or folder.",
+  );
+  if (action === "create" || (action === "edit" && b.color !== undefined)) {
+    expect(
+      darkEnough(b.color) &&
+        typeof b.logo === "string" &&
+        b.logo.length < 95000 &&
+        (!b.logo || /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(b.logo)),
+      "Choose a darker color or a smaller logo.",
+    );
+  }
+  if (action === "create") {
+    expect(
+      !b.custom || (a.verified && a.plan === 100 && a.domain),
+      "Verify your domain first.",
+    );
+    const origin = b.custom ? "https://" + a.domain : e.SHORT_ORIGIN;
+    const target = await check();
+    const id = random(6);
+    // The quota check and insert are a single D1 statement, even for concurrent requests.
+    const result = await stmt(
+      "INSERT INTO codes(id,owner,origin,target,color,logo,created,checked,name,folder) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM codes WHERE owner=?) < (SELECT plan FROM accounts WHERE email=?)",
+      id,
+      a.email,
+      origin,
+      target,
+      b.color,
+      b.logo,
+      time(),
+      time(),
+      name,
+      folder,
+      a.email,
+      a.email,
+    ).run();
+    expect(
+      result.meta.changes,
+      "Your plan's code limit has been reached.",
+      409,
+    );
+    return json({ id });
+  }
+  if (action === "edit") {
+    const prior = await stmt(
+      "SELECT color,logo,name,folder,origin FROM codes WHERE id=? AND owner=?",
+      String(b.id),
+      a.email,
+    ).first<{
+      color: string;
+      logo: string;
+      name: string;
+      folder: string;
+      origin: string;
+    }>();
+    expect(prior, "QR code not found.", 404);
+    const target = await check();
+    expect(
+      !target.startsWith(prior.origin + "/r/" + b.id),
+      "A link cannot point back to itself.",
+    );
+    const result = await stmt(
+      "UPDATE codes SET target=?,checked=?,unsafe=0,color=?,logo=?,name=?,folder=? WHERE id=? AND owner=?",
+      target,
+      time(),
+      b.color ?? prior.color,
+      b.color === undefined ? prior.logo : b.logo,
+      b.name === undefined ? prior.name : name,
+      b.folder === undefined ? prior.folder : folder,
+      String(b.id),
+      a.email,
+    ).run();
+    expect(result.meta.changes, "QR code not found.", 404);
+    return json({ ok: true });
+  }
+  throw new Failure("Not found.", 404);
+}
+export async function handle(
+  req: Request,
+  e: Env,
+  demo = false,
+  ctx?: Pick<ExecutionContext, "waitUntil">,
+) {
+  try {
+    const u = new URL(req.url);
+    const id = u.pathname.match(/^\/r\/([a-f0-9]{12})$/)?.[1];
+    if (id) {
+      expect(["GET", "HEAD"].includes(req.method), "Method not allowed.", 405);
+      const code = await e.DB.prepare(
+        "SELECT target,unsafe,suspended FROM codes WHERE id=? AND origin=?",
+      )
+        .bind(id, u.origin)
+        .first<{ target: string; unsafe: number; suspended: number }>();
+      expect(code, "Unknown QR code.", 404);
+      if (code.unsafe || code.suspended)
+        return new Response(
+          "This destination has been blocked for safety. Contact QRpact support to request a review.",
+          { status: 403, headers: { "Cache-Control": "no-store" } },
+        );
+      if (req.method === "GET") {
+        const country =
+          (req as Request & { cf?: { country?: string } }).cf?.country || "XX";
+        const count = Promise.resolve()
+          .then(() =>
+            e.DB.prepare(
+              "INSERT INTO scans VALUES(?,?,?,1) ON CONFLICT(code,day,country) DO UPDATE SET hits=hits+1",
+            )
+              .bind(
+                id,
+                new Date().toISOString().slice(0, 10),
+                /^[A-Z]{2}$/.test(country) ? country : "XX",
+              )
+              .run(),
+          )
+          .catch(() => console.error("Scan count write failed"));
+        if (ctx) ctx.waitUntil(count);
+        else await count;
+      }
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: code.target,
+          "Cache-Control": "private, no-store",
+          "Referrer-Policy": "no-referrer",
+          "X-Robots-Tag": "noindex",
+        },
+      });
+    }
+    expect(
+      (u.origin === e.APP_ORIGIN ||
+        (u.origin === e.SHORT_ORIGIN && u.pathname === "/api/webhook")) &&
+        /^\/api\/[a-z]+$/.test(u.pathname),
+      "Not found.",
+      404,
+    );
+    return await api(req, e, u.pathname.slice(5), demo);
+  } catch (err) {
+    if (err instanceof Failure) return json({ error: err.message }, err.status);
+    return json({ error: "Service unavailable. Please try again." }, 503);
+  }
+}
+export async function recheck(e: Env) {
+  const now = time();
+  await e.DB.batch(
+    ["sessions", "otp", "quotas"].map((table) =>
+      e.DB.prepare("DELETE FROM " + table + " WHERE expires<=?").bind(now),
+    ),
+  );
+  const cutoff = now - day + 300;
+  const due = await e.DB.prepare(
+    "SELECT target FROM codes WHERE checked<=? ORDER BY checked LIMIT 20",
+  )
+    .bind(cutoff)
+    .all<{ target: string }>();
+  const targets = [...new Set(due.results.map((c) => c.target))];
+  const results = await Promise.allSettled(
+    targets.map(async (target) => {
+      const unsafe = await risk(e, target);
+      await e.DB.prepare(
+        "UPDATE codes SET checked=?,unsafe=? WHERE target=? AND checked<=?",
+      )
+        .bind(now, Number(unsafe), target, cutoff)
+        .run();
+    }),
+  );
+  if (now % 3600 < 60) await notifyOperator(e);
+  if (results.some((r) => r.status === "rejected"))
+    throw Error("Safety checks failed. Unchecked destinations will retry.");
+  if (now % 3600 < 60 || targets.length)
+    await e.DB.prepare("INSERT OR REPLACE INTO jobs VALUES('safety',?)")
+      .bind(now)
+      .run();
+  if (now % 86400 < 60) {
+    await e.DB.batch(
+      ["reports", "tickets"].map((table) =>
+        e.DB.prepare(
+          "DELETE FROM " + table + " WHERE resolved>0 AND resolved<?",
+        ).bind(now - day * 90),
+      ),
+    );
+  }
+}
+export default {
+  fetch: (r: Request, e: Env, ctx: ExecutionContext) =>
+    handle(r, e, false, ctx),
+  scheduled: (_event: ScheduledController, e: Env, ctx: ExecutionContext) =>
+    ctx.waitUntil(recheck(e)),
+};

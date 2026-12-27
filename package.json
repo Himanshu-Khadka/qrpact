@@ -1,0 +1,44 @@
+{
+  "name": "qrpact",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "dev": "npm run build && npm run preview",
+    "build": "next build --webpack",
+    "start": "wrangler dev --local",
+    "preview": "tsx scripts/preview.ts",
+    "check": "tsc --noEmit",
+    "worker": "npm run check:launch && wrangler deploy --config wrangler.live.json",
+    "test:browser": "node tests/browser.mjs",
+    "check:launch": "node scripts/preflight.mjs",
+    "pages": "npm run check:launch && wrangler pages deploy out --project-name qrpact",
+    "backup": "node scripts/backup.mjs",
+    "test:launch": "node tests/launch.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsqr": "^1.4.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.177.0"
+  },
+  "private": true
+}

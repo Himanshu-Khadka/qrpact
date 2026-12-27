@@ -1,0 +1,10 @@
+{
+  "name":"qrpact",
+  "main":"worker/index.ts",
+  "compatibility_date":"2026-04-01",
+  "workers_dev":false,
+  "preview_urls":false,
+  "d1_databases":[{"binding":"DB","database_name":"qrpact","database_id":"replace-with-your-d1-id","migrations_dir":"migrations"}],
+  "triggers":{"crons":["* * * * *"]},
+  "vars":{"SHORT_ORIGIN":"https://go.example.com","APP_ORIGIN":"https://example.com"}
+}

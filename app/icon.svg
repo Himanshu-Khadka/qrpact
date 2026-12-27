@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="#171815">
+  <defs>
+    <path id="finder" fill-rule="evenodd" d="M0 3Q0 0 3 0H13Q16 0 16 3V13Q16 16 13 16H3Q0 16 0 13ZM5 5V11H11V5Z"/>
+  </defs>
+  <use href="#finder"/>
+  <use href="#finder" x="20"/>
+  <use href="#finder" y="20"/>
+  <path d="m21.5 27.5 4.4 4.4 7.6-10" fill="none" stroke="#171815" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,13 @@
+.next
+node_modules
+.wrangler
+.local
+.env*
+!.env.example
+.dev.vars*
+*.tsbuildinfo
+next-env.d.ts
+test-results
+out/
+wrangler.live.json
+launch.json
