@@ -16,7 +16,10 @@ export type Env = {
   CF_TOKEN?: string;
   ZONE_ID?: string;
   CNAME?: string;
-  ADMIN_EMAIL?: string;
+  ADMIN_EMAIL?: string; // private demo only
+  CLERK_ADMIN_USER_ID?: string;
+  CLERK_PUBLISHABLE_KEY?: string;
+  CLERK_SECRET_KEY?: string;
   ALERT_EMAIL?: string;
   SALES?: "free" | "starter" | "pro";
   UPGRADE_ID?: string;
@@ -91,26 +94,6 @@ export async function risk(e: Env, target: string, demo = false) {
   );
   return Boolean(result.threat);
 }
-export async function emailCode(e: Env, email: string, otp: string) {
-  needed(e.RESEND_KEY, e.EMAIL_FROM);
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + e.RESEND_KEY,
-    },
-    body: JSON.stringify({
-      from: e.EMAIL_FROM,
-      to: [email],
-      subject: "Your QRpact sign-in code",
-      text:
-        "Your code is " +
-        otp +
-        ". It expires in 10 minutes. If you didn't request this, ignore this message.",
-    }),
-  });
-  expect(res.ok, "We couldn't send the sign-in code. Try again later.", 503);
-}
 export function sales(e: Env, demo = false): number {
   if (demo) return 100;
   if (
@@ -121,8 +104,8 @@ export function sales(e: Env, demo = false): number {
       e.STORE_ID,
       e.WEBHOOK_SECRET,
       e.WEB_RISK_KEY,
-      e.RESEND_KEY,
-      e.EMAIL_FROM,
+      e.CLERK_PUBLISHABLE_KEY,
+      e.CLERK_SECRET_KEY,
     ].every(Boolean)
   )
     return 0;
@@ -134,7 +117,12 @@ export function sales(e: Env, demo = false): number {
     return 100;
   return 10;
 }
-export async function checkout(e: Env, a: Account, plan: number) {
+export async function checkout(
+  e: Env,
+  a: Account,
+  plan: number,
+  email: string,
+) {
   const variant =
     plan === 10 ? e.STARTER_ID : a.plan === 10 ? e.UPGRADE_ID : e.PRO_ID;
   needed(e.LEMON_KEY, e.STORE_ID, variant);
@@ -149,7 +137,7 @@ export async function checkout(e: Env, a: Account, plan: number) {
       data: {
         type: "checkouts",
         attributes: {
-          checkout_data: { email: a.email, custom: { account: a.email } },
+          checkout_data: { email, custom: { account: a.email } },
           product_options: {
             enabled_variants: [Number(variant)],
             redirect_url: e.APP_ORIGIN + "/?paid=1",

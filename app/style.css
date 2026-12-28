@@ -1387,3 +1387,16 @@ select,
     height: auto;
   }
 }
+.authPage {
+  min-height: 92svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
+  padding: 40px 12px;
+  gap: 24px;
+}
+.authPage > small, .authPage > p { max-width: 360px; }
+.authPage > small a, .authPage > a:last-child { text-decoration: underline; }
+.authPage .cl-rootBox, .authPage .cl-cardBox { max-width: 100%; }

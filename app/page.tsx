@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   ArrowUpRight,
   ArrowRight,
@@ -42,11 +42,16 @@ type DNS = {
   active: boolean;
   demo?: boolean;
 };
-import { api } from "../lib/api";
+import { api, signOut } from "../lib/api";
 import { Footer } from "./footer";
 import { AccountPanel, Operations } from "./operations";
 import site from "../site.json";
+import { AccountControl, useAuthConfig } from "./auth";
 export default function Home() {
+  const config = useAuthConfig();
+  const [sessionReady, setSessionReady] = useState(false);
+  const ready = useCallback(() => setSessionReady(true), []);
+  const authReady = !!config && (!config.publishableKey || sessionReady);
   const [state, setState] = useState<State>({
     account: null,
     codes: [],
@@ -121,11 +126,19 @@ export default function Home() {
       }
       if (hash === "dashboard") {
         window.scrollTo(0, 0);
-        refresh().catch((e) => setError(e.message));
+        if (authReady && !initial) refresh().catch((e) => setError(e.message));
       }
     };
+    let initial = true;
     sync();
-    const paid = new URLSearchParams(location.search).has("paid");
+    initial = false;
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [authReady]);
+  useEffect(() => {
+    if (!authReady) return;
+    const params = new URLSearchParams(location.search);
+    const paid = params.has("paid");
     let tries = 0,
       timer: ReturnType<typeof setTimeout>,
       alive = true;
@@ -138,6 +151,20 @@ export default function Home() {
       try {
         const data = await refresh();
         if (!alive) return;
+        if (params.has("signed-in") && data.account) {
+          const wanted = Number(sessionStorage.getItem("authPlan"));
+          sessionStorage.removeItem("authPlan");
+          const resume = sessionStorage.getItem("authDraft") === "yes";
+          sessionStorage.removeItem("authDraft");
+          const nextView = resume ? "dynamic" : "dashboard";
+          history.replaceState(null, "", "/#" + nextView);
+          setView(nextView);
+          if (resume) setDynamic(true);
+          if ((wanted === 10 || wanted === 100) && wanted > data.account.plan) {
+            setPlan(wanted);
+            modal("checkout");
+          }
+        }
         if (paid) {
           const wanted = Number(localStorage.getItem("plan")) || 10;
           if ((data.account?.plan || 0) >= wanted) {
@@ -154,13 +181,11 @@ export default function Home() {
       }
     }
     init();
-    window.addEventListener("hashchange", sync);
     return () => {
       alive = false;
       clearTimeout(timer);
-      window.removeEventListener("hashchange", sync);
     };
-  }, []);
+  }, [authReady]);
   function modal(d: Dialog | null) {
     setError("");
     setDialog(d);
@@ -184,13 +209,28 @@ export default function Home() {
       setBusy(false);
     }
   }
+  function startAuth(wanted: number) {
+    if (config?.demo) {
+      modal("signin");
+      return;
+    }
+    sessionStorage.setItem("authPlan", String(wanted));
+    sessionStorage.setItem("authDraft", target && dynamic ? "yes" : "no");
+    if (target)
+      sessionStorage.setItem(
+        "draft",
+        JSON.stringify({ target, color, logo, name, folder, dynamic }),
+      );
+    location.assign("/sign-in/");
+  }
   function signin() {
     setPlan(0);
-    modal("signin");
+    startAuth(0);
   }
   function buy(n: number) {
     setPlan(n);
-    modal(account ? "checkout" : "signin");
+    if (account) modal("checkout");
+    else startAuth(n);
   }
   function verify() {
     run(async () => {
@@ -233,7 +273,7 @@ export default function Home() {
       setFolder(d.folder || "");
       setColor(d.color);
       setLogo(d.logo);
-      setDynamic(true);
+      setDynamic(d.dynamic ?? true);
       sessionStorage.removeItem("draft");
     }
   }, []);
@@ -549,6 +589,9 @@ export default function Home() {
             ))}
           </nav>
           <div className="navEnd">
+            {config?.publishableKey && (
+              <AccountControl pk={config.publishableKey} ready={ready} />
+            )}
             {account ? (
               <a className="btn sign" href="#dashboard">
                 My codes <ArrowUpRight />
@@ -592,6 +635,10 @@ export default function Home() {
                   }}
                   logout={() =>
                     run(async () => {
+                      if (!state.demo) {
+                        await signOut();
+                        return;
+                      }
                       await api("logout", {});
                       await refresh();
                       setTarget("");
@@ -643,12 +690,13 @@ export default function Home() {
               logoutAll={() =>
                 run(async () => {
                   await api("logoutall", {});
+                  if (!state.demo) await signOut().catch(() => {});
                   location.replace("/");
                 })
               }
             />
           )}
-          {dialog === "signin" && (
+          {config?.demo && dialog === "signin" && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -695,7 +743,7 @@ export default function Home() {
               </button>
             </form>
           )}
-          {dialog === "verify" && (
+          {config?.demo && dialog === "verify" && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();

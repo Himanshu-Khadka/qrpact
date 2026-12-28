@@ -16,6 +16,8 @@
     "test:launch": "node tests/launch.mjs"
   },
   "dependencies": {
+    "@clerk/backend": "^3.41.0",
+    "@clerk/react": "^6.22.4",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
     "lucide-react": "^1.96.0",

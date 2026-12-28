@@ -2,7 +2,13 @@ import { categories, normalize } from "../lib/shared";
 import { expect, type Env } from "./services";
 
 const now = () => Math.floor(Date.now() / 1000);
-export function isAdmin(e: Env, email?: string) {
+export function isAdmin(
+  e: Env,
+  email: string | undefined,
+  demo: boolean,
+  id?: string,
+) {
+  if (!demo) return !!id && id === e.CLERK_ADMIN_USER_ID;
   return (
     !!email && !!e.ADMIN_EMAIL && email === e.ADMIN_EMAIL.toLowerCase().trim()
   );
@@ -35,8 +41,10 @@ export async function operations(
   e: Env,
   email: string,
   b: Record<string, unknown>,
+  demo: boolean,
+  id?: string,
 ) {
-  expect(isAdmin(e, email), "Access denied.", 403);
+  expect(isAdmin(e, email, demo, id), "Access denied.", 403);
   const db = e.DB,
     action = b.action;
   if (action === "resolve" || action === "reopen") {

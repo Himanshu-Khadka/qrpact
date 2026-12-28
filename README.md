@@ -1,6 +1,10 @@
 # QRpact
 
-A low-cost QR generator for an independent operator. The Next.js app exports static HTML, CSS and browser code to **Cloudflare Pages**. A **Cloudflare Worker** runs the account API, link redirects and safety checks. **D1** stores codes, orders and daily country totals. Production has no Node server or local SQLite dependency.
+A low-cost QR generator for an independent operator. The Next.js app exports static HTML, CSS and browser code as **Cloudflare Worker static assets**. A **Cloudflare Worker** runs the account API, link redirects and safety checks. **D1** stores codes, orders and daily country totals. Production has no Node server or local SQLite dependency.
+
+## Production sign-in
+
+Follow [CLERK.md](CLERK.md) for the current GitHub and Cloudflare deployment. Clerk manages identity. D1 still controls QR ownership and paid plans. The public generator, scan redirects, support and abuse reports work independently of sign-in. Resend is optional for operator alerts.
 
 ## Try it privately
 
@@ -43,4 +47,4 @@ npm run test:browser
 npm run test:launch
 ```
 
-Use `npm start` only for the local Cloudflare Worker emulator. It does not serve the Pages UI. `npm run check:launch` intentionally reports missing configuration in a fresh download. It never buys a domain, handles a payment, publishes code or verifies a live account.
+Use the local Worker instructions in [CLERK.md](CLERK.md) for development with real Clerk sessions. `npm run check:launch` intentionally reports missing configuration in a fresh download. It never buys a domain, handles a payment, publishes code or verifies a live account.

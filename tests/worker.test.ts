@@ -1,11 +1,13 @@
 import site from "../site.json";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { domain } from "../worker/services";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { sqlite } from "../lib/local";
 import { handle, recheck } from "../worker";
 import { type Env } from "../worker/services";
 import { normalize, colors, darkEnough } from "../lib/shared";
+const pk = "pk_live_" + Buffer.from("clerk.example.com$").toString("base64url");
 const origin = "https://go.example.com";
 const target = "https://shop.example.org/menu";
 const design = { target, color: colors[0], logo: "" };
@@ -251,10 +253,11 @@ test("custom paths require TXT proof and active TLS before printing", async (t) 
           },
         }),
   );
-  const check = async () =>
-    (await call("domain", { host }, cookie, false)).json();
+  const account = (await (await call("state", undefined, cookie)).json())
+    .account;
+  const check = () => domain(env, account, host, false);
   const dns = await check();
-  proof = dns.proof;
+  proof = dns.proof!;
   assert.equal(dns.record, "_qrpact." + host);
   assert.match(proof, /^qrpact=/);
   assert.ok(proof);
@@ -267,52 +270,183 @@ test("custom paths require TXT proof and active TLS before printing", async (t) 
   assert.equal((await scan(id)).status, 404);
   assert.equal((await scan(id, "FR", "https://" + host)).status, 302);
 });
-test("production OTP delivery and checkout use the confirmed account, not client prices", async (t) => {
-  const { env, call } = setup();
+test("production Clerk sessions bind owners once, protect operations and secure checkout without Resend", async (t) => {
+  const { env, call, login } = setup();
+  const original = "owner@example.org";
+  const legacy = await login(original, 10);
+  const { id } = await (await call("create", design, legacy)).json();
+  assert.equal((await call("edit", { id, target }, legacy, false)).status, 401);
+  assert.equal(
+    (await call("verify", { email: original }, legacy, false)).status,
+    404,
+  );
   Object.assign(env, {
-    SALES: "starter",
+    SALES: "pro",
     WEBHOOK_SECRET: "test",
     WEB_RISK_KEY: "test",
-    RESEND_KEY: "email",
-    EMAIL_FROM: "team@example.com",
+    CLERK_PUBLISHABLE_KEY: pk,
+    CLERK_SECRET_KEY: "sk_live_fixture",
+    ADMIN_EMAIL: original,
+    CLERK_ADMIN_USER_ID: "user_operator",
     LEMON_KEY: "pay",
     STORE_ID: "5",
     STARTER_ID: "12",
     PRO_ID: "13",
+    UPGRADE_ID: "14",
+    CF_TOKEN: "cf",
+    ZONE_ID: "z",
+    CNAME: "example.com",
   });
-  const email = "owner@example.org";
-  let secret = "";
-  t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
-    const body = JSON.parse(String(opts.body));
-    if (url.includes("resend.com")) {
-      assert.deepEqual(body.to, [email]);
-      assert.equal(body.subject, "Your QRpact sign-in code");
-      secret = body.text.match(/\d{6}/)[0];
-      return Response.json({ id: 1 });
-    }
-    assert.equal(url, "https://api.lemonsqueezy.com/v1/checkouts");
-    assert.equal(body.data.attributes.checkout_data.custom.account, email);
-    assert.equal(body.data.relationships.variant.data.id, "12");
-    assert.equal(body.data.attributes.custom_price, undefined);
-    return Response.json({
-      data: { attributes: { url: "https://store.example.com/pay" } },
-    });
+  assert.deepEqual(await (await call("auth", undefined, "", false)).json(), {
+    demo: false,
+    publishableKey: pk,
   });
-  const otp = await call("otp", { email }, "", false);
-  assert.deepEqual(await otp.json(), { ok: true });
-  const verify = await call("verify", { email, otp: secret }, "", false);
-  const cookie = verify.headers.get("set-cookie")!;
-  assert.match(cookie, /Secure/);
-  const result = await call(
-    "checkout",
-    { plan: 10, price: 0, email: "random@example.com" },
-    cookie,
-    false,
+  let email = original,
+    verified = false,
+    active = true;
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const jwk = {
+    ...publicKey.export({ format: "jwk" }),
+    kid: "fixture",
+    alg: "RS256",
+    use: "sig",
+  };
+  const encode = (obj: object) =>
+    Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const token = (sub: string, azp = env.APP_ORIGIN) => {
+    const now = Math.floor(Date.now() / 1000);
+    const data =
+      encode({
+        alg: "RS256",
+        typ: "JWT",
+        cat: "cl_B7d4PD111AAA",
+        kid: "fixture",
+      }) +
+      "." +
+      encode({
+        sub,
+        sid: "sess_" + sub,
+        azp,
+        iss: "https://clerk.example.com",
+        iat: now,
+        nbf: now - 1,
+        exp: now + 60,
+        sts: "active",
+      });
+    return (
+      data +
+      "." +
+      sign("RSA-SHA256", Buffer.from(data), privateKey).toString("base64url")
+    );
+  };
+  const request = (jwt: string, action = "state", body?: object) =>
+    handle(
+      new Request(env.APP_ORIGIN + "/api/" + action, {
+        headers: {
+          authorization: "Bearer " + jwt,
+          origin: env.APP_ORIGIN,
+          "content-type": "application/json",
+        },
+        method: body ? "POST" : "GET",
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+      env,
+    );
+  // Clerk's SDK uses the live fetch binding in test mode.
+  const previous = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: "test" });
+  t.after(() => {
+    if (previous) Object.assign(process.env, { NODE_ENV: previous });
+    else Reflect.deleteProperty(process.env, "NODE_ENV");
+  });
+  const revoked: string[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: RequestInfo | URL, opts?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const path = url.pathname;
+      if (path === "/v1/jwks") return Response.json({ keys: [jwk] });
+      if (path.startsWith("/v1/users/"))
+        return Response.json({
+          object: "user",
+          id: path.split("/").pop(),
+          primary_email_address_id: "id",
+          email_addresses: [
+            {
+              object: "email_address",
+              id: "id",
+              email_address: email,
+              linked_to: [],
+              verification: {
+                status: verified ? "verified" : "unverified",
+                strategy: "email_code",
+              },
+            },
+          ],
+        });
+      const session = (id: string) => ({
+        object: "session",
+        id,
+        user_id: id.slice(5),
+        status: active ? "active" : "revoked",
+      });
+      if (path === "/v1/sessions")
+        return Response.json({
+          data: revoked.length
+            ? [session("sess_user_owner")]
+            : [session("sess_user_owner"), session("sess_other")],
+          total_count: revoked.length ? 1 : 2,
+        });
+      if (path.startsWith("/v1/sessions/")) {
+        const sid = path.split("/")[3];
+        if (path.endsWith("/revoke")) revoked.push(sid);
+        return Response.json(session(sid));
+      }
+      assert.equal(url.href, "https://api.lemonsqueezy.com/v1/checkouts");
+      const body = JSON.parse(String(opts?.body));
+      assert.equal(body.data.attributes.checkout_data.custom.account, original);
+      assert.equal(body.data.attributes.checkout_data.email, email);
+      assert.equal(body.data.relationships.variant.data.id, "14");
+      assert.equal(body.data.attributes.custom_price, undefined);
+      return Response.json({
+        data: { attributes: { url: "https://store.example.com/pay" } },
+      });
+    },
   );
+  const jwt = token("user_owner");
+  assert.equal((await request("invalid")).status, 401);
+  assert.equal(
+    (await request(token("user_owner", "https://other.example.org"))).status,
+    401,
+  );
+  assert.equal((await request(jwt)).status, 403);
+  verified = true;
+  const data = await (await request(jwt)).json();
+  assert.equal(data.account?.plan, 10, JSON.stringify(data));
+  assert.equal(data.admin, false);
+  assert.equal(data.codes[0].id, id);
+  assert.equal(data.orders.length, 1);
+  assert.equal((await request(jwt, "ops", {})).status, 403);
+  assert.equal((await request(token("user_other"))).status, 409);
+  email = "changed@example.org";
+  assert.equal((await (await request(jwt)).json()).codes[0].id, id);
+  const result = await request(jwt, "checkout", {
+    plan: 100,
+    price: 0,
+    email: "spoof@example.com",
+    accept: site.policyDate,
+  });
   assert.equal((await result.json()).url, "https://store.example.com/pay");
-  assert.equal((await call("create", design, cookie, false)).status, 403);
+  email = "operator@example.org";
+  assert.equal((await request(token("user_operator"), "ops", {})).status, 200);
+  assert.equal((await request(jwt, "logoutall", {})).status, 200);
+  assert.deepEqual(revoked, ["sess_other", "sess_user_owner"]);
+  active = false;
+  assert.equal((await request(jwt)).status, 401);
 });
-
 test("support queue is private and operator suspensions survive edits and automated reviews", async (t) => {
   const { call, env, login, scan } = setup();
   env.ADMIN_EMAIL = "operator@example.org";
@@ -464,7 +598,7 @@ test("production API only accepts the dashboard origin and never returns a demo 
   assert.equal((await post(origin, env.APP_ORIGIN)).status, 404);
   assert.equal((await post(env.APP_ORIGIN, origin)).status, 403);
   const r = await post(env.APP_ORIGIN, env.APP_ORIGIN);
-  assert.equal(r.status, 503);
+  assert.equal(r.status, 404);
   assert.equal((await r.json()).otp, undefined);
 });
 
@@ -480,9 +614,10 @@ test("free launch gating stays closed until the selected plan has its integratio
     LEMON_KEY: "k",
     STARTER_ID: "1",
     STORE_ID: "1",
-    EMAIL_FROM: "ok",
-    RESEND_KEY: "k",
+    CLERK_PUBLISHABLE_KEY: pk,
   });
+  assert.equal(await stage(), 0);
+  env.CLERK_SECRET_KEY = "sk_live_fixture";
   assert.equal(await stage(), 10);
   Object.assign(env, {
     PRO_ID: "2",

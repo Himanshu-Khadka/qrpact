@@ -11,3 +11,5 @@ test-results
 out/
 wrangler.live.json
 launch.json
+
+.clerk/

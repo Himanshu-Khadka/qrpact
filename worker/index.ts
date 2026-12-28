@@ -1,3 +1,4 @@
+import { authenticate, publicKey } from "./clerk";
 import { operations, isAdmin, support, notifyOperator } from "./operations";
 import site from "../site.json";
 import {
@@ -5,7 +6,6 @@ import {
   sales,
   digest,
   domain,
-  emailCode,
   expect,
   Failure,
   grant,
@@ -81,6 +81,8 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     await webhook(e, await read(), req.headers.get("x-signature") || "");
     return json({ ok: true });
   }
+  if (action === "auth" && req.method === "GET")
+    return json({ demo, publishableKey: demo ? null : publicKey(e) });
   needed(e.SERVICE_KEY);
   if (req.method === "POST") {
     expect(
@@ -91,11 +93,13 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     );
   }
   const client = req.headers.get("cf-connecting-ip") || "local";
-  const session = await digest(
-    req.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)qrpact=([a-f0-9]{64})(?:;|$)/)?.[1] || "",
-  );
+  const session = demo
+    ? await digest(
+        req.headers
+          .get("cookie")
+          ?.match(/(?:^|;\s*)qrpact=([a-f0-9]{64})(?:;|$)/)?.[1] || "",
+      )
+    : "";
   const cookie = (token = "") => ({
     "Set-Cookie":
       "qrpact=" +
@@ -114,7 +118,9 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     throw new Failure("Invalid JSON.");
   }
   expect(b && typeof b === "object", "Invalid request.");
-  if (action === "otp" || action === "verify") {
+  if (!demo && ["otp", "verify", "logout"].includes(action))
+    throw new Failure("Not found.", 404);
+  if (demo && (action === "otp" || action === "verify")) {
     const email = String(b.email || "")
       .trim()
       .toLowerCase();
@@ -136,8 +142,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
         await key(otp),
         time() + 600,
       ).run();
-      if (!demo) await emailCode(e, email, otp);
-      return json(demo ? { otp } : { ok: true });
+      return json({ otp });
     }
     const result = await stmt(
       "DELETE FROM otp WHERE email=? AND digest=? AND expires>?",
@@ -158,7 +163,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     ]);
     return json({ ok: true }, 200, cookie(token));
   }
-  if (action === "logout") {
+  if (demo && action === "logout") {
     await stmt("DELETE FROM sessions WHERE digest=?", session).run();
     return json({ ok: true }, 200, cookie());
   }
@@ -204,11 +209,14 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     await quota(e, "free" + client, 25);
     return json({ target: await check() });
   }
-  const a = await stmt(
-    "SELECT a.* FROM accounts a JOIN sessions s ON s.email=a.email WHERE s.digest=? AND s.expires>?",
-    session,
-    time(),
-  ).first<Account>();
+  const identity = demo ? null : await authenticate(req, e);
+  const a = demo
+    ? await stmt(
+        "SELECT a.* FROM accounts a JOIN sessions s ON s.email=a.email WHERE s.digest=? AND s.expires>?",
+        session,
+        time(),
+      ).first<Account>()
+    : (identity?.account ?? null);
   if (action === "state") {
     const codes = a
       ? (
@@ -227,17 +235,22 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
         ).results
       : [];
     return json({
-      account: a,
+      account: a && { ...a, email: identity?.email ?? a.email },
       codes,
       demo,
       orders,
-      sales: sales(e, demo),
-      admin: isAdmin(e, a?.email),
+      sales: demo || publicKey(e) ? sales(e, demo) : 0,
+      admin: isAdmin(e, a?.email, demo, identity?.id),
     });
   }
   expect(a, "Please sign in to continue.", 401);
-  if (action === "ops") return json(await operations(e, a.email, b));
+  if (action === "ops")
+    return json(await operations(e, a.email, b, demo, identity?.id));
   if (action === "logoutall") {
+    if (identity) {
+      await identity.revokeAll();
+      return json({ ok: true });
+    }
     await stmt("DELETE FROM sessions WHERE email=?", a.email).run();
     return json({ ok: true }, 200, cookie());
   }
@@ -257,7 +270,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       [10, 100].includes(b.plan) && b.plan > a.plan,
       "Choose an available plan.",
     );
-    if (!demo) return json(await checkout(e, a, b.plan));
+    if (!demo) return json(await checkout(e, a, b.plan, identity!.email));
     await grant(e, a.email, random(12), b.plan, {
       amount: a.plan === 10 ? 3000 : b.plan === 100 ? 4900 : 1900,
       currency: "USD",

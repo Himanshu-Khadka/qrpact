@@ -17,11 +17,11 @@ export const policies: Record<
       ],
       [
         "Accounts, payments and support",
-        "We process email addresses, sign-in challenges, session identifiers, plan details, policy acceptance, order references, receipt links, amounts and payment status. Lemon Squeezy handles checkout and card information. We also process messages, contact details, reported links and moderation actions. We use this information to operate the service, protect users, resolve problems and meet legal obligations.",
+        "We use Clerk for account registration, email verification and sign-in. Clerk may process your email address, profile details, device and network information, and information from a sign-in provider you choose. We link your Clerk user ID to your QRpact account and retain the original account email to keep code ownership and purchase history connected. We also process session identifiers, plan details, policy acceptance, order references, receipt links, amounts and payment status. Lemon Squeezy handles checkout and card information. We also process messages, contact details, reported links and moderation actions. We use this information to operate the service, protect users, resolve problems and meet legal obligations.",
       ],
       [
         "Cookies and storage",
-        "A first-party sign-in cookie is necessary for account access and lasts up to 30 days. Your browser can retain a plan selection and temporarily keep an unfinished design during checkout. Clearing browser data removes these local items and can sign you out. QRpact does not use advertising trackers. The checkout provider may use its own cookies.",
+        "Clerk uses cookies and browser storage to maintain sign-in and protect against fraud. Session duration depends on our authentication settings. Your browser can retain a plan selection and temporarily keep an unfinished design during sign-in or checkout. Clearing browser data removes these local items and can sign you out. QRpact does not use advertising trackers. The checkout provider may use its own cookies.",
       ],
       [
         "Safety and fraud prevention",
@@ -29,11 +29,11 @@ export const policies: Record<
       ],
       [
         "Providers and international processing",
-        "Cloudflare hosts the site, redirects and database, Resend delivers sign-in email, Google checks destinations and Lemon Squeezy processes orders. They may process data outside your country and retain operational records under their own policies. We use service agreements and transfer safeguards where required. We may disclose information to comply with lawful requests or prevent harm. We do not sell data or share it for targeted advertising.",
+        "Cloudflare hosts the site, redirects and database, Clerk manages authentication, Resend may deliver operational alerts, Google checks destinations and Lemon Squeezy processes orders. They may process data outside your country and retain operational records under their own policies. We use service agreements and transfer safeguards where required. We may disclose information to comply with lawful requests or prevent harm. We do not sell data or share it for targeted advertising.",
       ],
       [
         "Why and how long we keep information",
-        "Where a legal basis is required, we rely on performance of our agreement for account features, legitimate interests in security and reliability, compliance with legal obligations and consent where required. Sign-in codes expire in 10 minutes. Rate-limit windows last up to a day. Expired sessions and counters are periodically cleared. Closed support and abuse cases are scheduled for removal after 90 days. Code data and aggregate counts stay while we provide your links. We retain transaction, audit and dispute records as necessary for legal, accounting and security purposes. Backup copies may persist for the provider’s recovery period.",
+        "Where a legal basis is required, we rely on performance of our agreement for account features, legitimate interests in security and reliability, compliance with legal obligations and consent where required. Clerk manages the expiration of sign-in challenges and sessions. Rate-limit windows last up to a day. Expired counters are periodically cleared. Closed support and abuse cases are scheduled for removal after 90 days. Code data and aggregate counts stay while we provide your links. We retain transaction, audit and dispute records as necessary for legal, accounting and security purposes. Backup copies may persist for the provider’s recovery period.",
       ],
       [
         "Your choices",

@@ -12,6 +12,8 @@ Start with a personal demo. The first paid customer should receive a real, teste
 
 ## 2. Configure the free stage
 
+**For the existing QRpact subdomain, follow [CLERK.md](CLERK.md) instead of creating new Cloudflare projects.** The separate Pages and Worker instructions below apply to a new deployment on another zone. Update both Clerk hosts in public/_headers to match that deployment’s Clerk Frontend API before building.
+
 Use Node 24, a Cloudflare account, a domain in your Cloudflare zone and the project folder. These deployment commands act on your own account, so check the account and zone first.
 
 ```sh
@@ -49,10 +51,12 @@ npx wrangler secret put SERVICE_KEY --config wrangler.live.json
 
 | Secret | What to supply |
 | --- | --- |
-| SERVICE_KEY | A long random private key from a password manager, used for login challenges, DNS proofs and rate-limit buckets |
+| SERVICE_KEY | A long random private key from a password manager, used for DNS proofs and rate-limit buckets |
 | WEB_RISK_KEY | A Google Cloud API key restricted to Web Risk Lookup. Enable the API, monitor usage and set budget alerts |
-| ADMIN_EMAIL | Your private sign-in address. Secure this mailbox with MFA. It alone opens Operations |
-| RESEND_KEY, EMAIL_FROM | A Resend sending key and an address on a verified sending domain. Complete SPF, DKIM and DMARC setup |
+| CLERK_PUBLISHABLE_KEY | Production publishable key from the Clerk Dashboard |
+| CLERK_SECRET_KEY | Matching production secret for the Worker only |
+| CLERK_ADMIN_USER_ID | Your Clerk user ID for Operations. Protect your account with MFA |
+| RESEND_KEY, EMAIL_FROM | Optional for operator summaries only. A Resend sending key and an address on a verified sending domain. Complete SPF, DKIM and DMARC setup |
 | ALERT_EMAIL | Optional operator address for hourly summaries when there are new reports, requests or overdue checks |
 
 Test /api/health on your own domain. It must return JSON containing ok true and demo false. An HTML response usually means Pages is handling the API. Check the /api/* Worker route, proxied DNS, TLS, the exact dashboard origin and D1 binding. Do not cache /api/* or /r/*. Never use the demo command for public hosting.

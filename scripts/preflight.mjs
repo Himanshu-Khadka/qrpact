@@ -26,6 +26,8 @@ if (!site.name)
   );
 for (const page of [
   "",
+  "sign-in",
+  "sign-up",
   "privacy",
   "terms",
   "lifetime",
@@ -68,9 +70,9 @@ if (problems.length) {
     [
       "SERVICE_KEY",
       "WEB_RISK_KEY",
-      "ADMIN_EMAIL",
-      "RESEND_KEY",
-      "EMAIL_FROM",
+      "CLERK_PUBLISHABLE_KEY",
+      "CLERK_SECRET_KEY",
+      "CLERK_ADMIN_USER_ID",
       ...(stage === "free"
         ? []
         : ["LEMON_KEY", "WEBHOOK_SECRET", "STORE_ID", "STARTER_ID"]),
