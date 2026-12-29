@@ -181,58 +181,109 @@ test("daily risk flags and clears a destination, provider failures retry", async
   await recheck(env);
   assert.equal((await scan(id)).status, 302);
 });
-test("signed live orders only, replays are idempotent", async () => {
+function stripeCharge(offer = "pro", amount = 4900, id = "pi_pro") {
+  return {
+    object: "charge",
+    id: "ch_test",
+    payment_intent: id,
+    status: "succeeded",
+    metadata: { product: "qrpact", owner: "user_owner", offer },
+    currency: "usd",
+    amount,
+    amount_captured: amount,
+    amount_refunded: 0,
+    paid: true,
+    captured: true,
+    livemode: true,
+    receipt_url: "https://pay.stripe.com/receipts/payment/test",
+  };
+}
+function stripeEvent(
+  env: Env,
+  charge: ReturnType<typeof stripeCharge>,
+  opts: { badSignature?: boolean; age?: number; refund?: boolean } = {},
+) {
+  const body = JSON.stringify({
+    object: "event",
+    id: "evt_test",
+    type: opts.refund ? "charge.refunded" : "charge.succeeded",
+    livemode: charge.livemode,
+    data: { object: charge },
+  });
+  const timestamp = Math.floor(Date.now() / 1000) - (opts.age || 0);
+  const signature = createHmac(
+    "sha256",
+    opts.badSignature ? "wrong" : "whsec_fixture",
+  )
+    .update(timestamp + "." + body)
+    .digest("hex");
+  return handle(
+    new Request(origin + "/api/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": "t=" + timestamp + ",v1=" + signature },
+      body,
+    }),
+    env,
+  );
+}
+test("Stripe verifies signature, timestamp, mode, purchase amount and owner before granting exactly once", async () => {
   const { env, call, login } = setup();
   const email = "owner@example.org",
     cookie = await login(email, 0);
+  await env.DB.prepare(
+    "UPDATE accounts SET clerk_id='user_owner' WHERE email=?",
+  )
+    .bind(email)
+    .run();
   Object.assign(env, {
-    WEBHOOK_SECRET: "secret",
-    STORE_ID: "1",
-    STARTER_ID: "2",
-    PRO_ID: "3",
+    STRIPE_SECRET_KEY: "sk_live_fixture",
+    STRIPE_WEBHOOK_SECRET: "whsec_fixture",
   });
-  const order = {
-    meta: { event_name: "order_created", custom_data: { account: email } },
-    data: {
-      id: "42",
-      type: "orders",
-      attributes: {
-        status: "paid",
-        test_mode: true,
-        store_id: 1,
-        first_order_item: { variant_id: 3 },
-      },
-    },
-  };
-  function send(valid = true) {
-    const body = JSON.stringify(order);
-    const signature = createHmac("sha256", valid ? "secret" : "wrong")
-      .update(body)
-      .digest("hex");
-    return handle(
-      new Request(origin + "/api/webhook", {
-        method: "POST",
-        headers: { "x-signature": signature },
-        body,
-      }),
-      env,
-    );
+  const c = stripeCharge();
+  assert.equal((await stripeEvent(env, c, { badSignature: true })).status, 401);
+  assert.equal((await stripeEvent(env, c, { age: 600 })).status, 401);
+  for (const mutation of [
+    { livemode: false },
+    { currency: "eur" },
+    { amount: 1 },
+    { amount_captured: 1 },
+    { paid: false },
+    { captured: false },
+  ]) {
+    assert.equal((await stripeEvent(env, { ...c, ...mutation })).status, 400);
   }
-  assert.equal((await send(false)).status, 401);
-  assert.equal((await send()).status, 400);
-  order.data.attributes.test_mode = false;
-  assert.equal((await send()).status, 200);
-  assert.equal((await send()).status, 200);
   assert.equal(
-    (await (await call("state", undefined, cookie)).json()).account.plan,
-    100,
+    (
+      await stripeEvent(env, {
+        ...c,
+        metadata: { ...c.metadata, owner: "user_unknown" },
+      })
+    ).status,
+    409,
   );
+  const state = async () => (await call("state", undefined, cookie)).json();
+  assert.equal((await state()).account.plan, 0);
+  assert.equal((await stripeEvent(env, c)).status, 200);
+  assert.equal((await stripeEvent(env, c)).status, 200);
+  const paid = await state();
+  assert.equal(paid.account.plan, 100);
+  assert.equal(paid.orders.length, 1);
+  assert.equal(paid.orders[0].receipt, c.receipt_url);
   assert.equal(
-    (await env.DB.prepare("SELECT count(*) n FROM orders").first<{
-      n: number;
-    }>())!.n,
-    1,
+    (await stripeEvent(env, { ...c, amount_refunded: 500 }, { refund: true }))
+      .status,
+    200,
   );
+  assert.equal((await state()).orders[0].status, "partial_refund");
+  await stripeEvent(env, c);
+  assert.equal((await state()).orders[0].status, "partial_refund");
+  assert.equal(
+    (await stripeEvent(env, { ...c, amount_refunded: 4900 }, { refund: true }))
+      .status,
+    200,
+  );
+  await stripeEvent(env, c);
+  assert.equal((await state()).account.plan, 0);
 });
 test("custom paths require TXT proof and active TLS before printing", async (t) => {
   const { env, login, call, scan } = setup();
@@ -282,17 +333,13 @@ test("production Clerk sessions bind owners once, protect operations and secure 
   );
   Object.assign(env, {
     SALES: "pro",
-    WEBHOOK_SECRET: "test",
+    STRIPE_SECRET_KEY: "sk_live_fixture",
+    STRIPE_WEBHOOK_SECRET: "whsec_fixture",
     WEB_RISK_KEY: "test",
     CLERK_PUBLISHABLE_KEY: pk,
     CLERK_SECRET_KEY: "sk_live_fixture",
     ADMIN_EMAIL: original,
     CLERK_ADMIN_USER_ID: "user_operator",
-    LEMON_KEY: "pay",
-    STORE_ID: "5",
-    STARTER_ID: "12",
-    PRO_ID: "13",
-    UPGRADE_ID: "14",
     CF_TOKEN: "cf",
     ZONE_ID: "z",
     CNAME: "example.com",
@@ -405,14 +452,20 @@ test("production Clerk sessions bind owners once, protect operations and secure 
         if (path.endsWith("/revoke")) revoked.push(sid);
         return Response.json(session(sid));
       }
-      assert.equal(url.href, "https://api.lemonsqueezy.com/v1/checkouts");
-      const body = JSON.parse(String(opts?.body));
-      assert.equal(body.data.attributes.checkout_data.custom.account, original);
-      assert.equal(body.data.attributes.checkout_data.email, email);
-      assert.equal(body.data.relationships.variant.data.id, "14");
-      assert.equal(body.data.attributes.custom_price, undefined);
+      assert.equal(url.href, "https://api.stripe.com/v1/checkout/sessions");
+      const body = new URLSearchParams(String(opts?.body));
+      assert.equal(body.get("mode"), "payment");
+      assert.equal(body.get("customer_email"), email);
+      assert.equal(
+        body.get("payment_intent_data[metadata][owner]"),
+        "user_owner",
+      );
+      assert.equal(body.get("payment_intent_data[metadata][offer]"), "upgrade");
+      assert.equal(body.get("line_items[0][price_data][unit_amount]"), "3000");
       return Response.json({
-        data: { attributes: { url: "https://store.example.com/pay" } },
+        livemode: true,
+        id: "cs_live_fixture",
+        url: "https://checkout.stripe.com/c/pay/test",
       });
     },
   );
@@ -439,7 +492,10 @@ test("production Clerk sessions bind owners once, protect operations and secure 
     email: "spoof@example.com",
     accept: site.policyDate,
   });
-  assert.equal((await result.json()).url, "https://store.example.com/pay");
+  assert.equal(
+    (await result.json()).url,
+    "https://checkout.stripe.com/c/pay/test",
+  );
   email = "operator@example.org";
   assert.equal((await request(token("user_operator"), "ops", {})).status, 200);
   assert.equal((await request(jwt, "logoutall", {})).status, 200);
@@ -546,40 +602,31 @@ test("purchase consent, upgrade credit, refund and sign out everywhere", async (
   assert.equal(account.plan, 100);
   const order = orders.find((o: { upgrade: number }) => o.upgrade);
   assert.equal(order.amount, 3000);
+  await env.DB.prepare(
+    "UPDATE accounts SET clerk_id='user_owner' WHERE email=?",
+  )
+    .bind(email)
+    .run();
   Object.assign(env, {
-    WEBHOOK_SECRET: "secret",
-    STORE_ID: "1",
-    STARTER_ID: "2",
-    PRO_ID: "3",
-    UPGRADE_ID: "4",
+    STRIPE_SECRET_KEY: "sk_live_fixture",
+    STRIPE_WEBHOOK_SECRET: "whsec_fixture",
   });
-  async function signed(event: string, status: string) {
-    const body = JSON.stringify({
-      meta: { event_name: event, custom_data: { account: email } },
-      data: {
-        type: "orders",
-        id: order.id,
-        attributes: {
-          store_id: 1,
-          status,
-          test_mode: false,
-          first_order_item: { variant_id: 4 },
-        },
-      },
-    });
-    const signature = createHmac("sha256", "secret").update(body).digest("hex");
-    return handle(
-      new Request(origin + "/api/webhook", {
-        method: "POST",
-        headers: { "x-signature": signature },
-        body,
-      }),
-      env,
-    );
-  }
-  assert.equal((await signed("order_refunded", "refunded")).status, 200);
+  await env.DB.prepare("UPDATE orders SET id='pi_upgrade' WHERE id=?")
+    .bind(order.id)
+    .run();
+  const charge = stripeCharge("upgrade", 3000, "pi_upgrade");
+  assert.equal(
+    (
+      await stripeEvent(
+        env,
+        { ...charge, amount_refunded: 3000 },
+        { refund: true },
+      )
+    ).status,
+    200,
+  );
   assert.equal((await state()).account.plan, 10);
-  await signed("order_created", "paid");
+  await stripeEvent(env, charge);
   assert.equal((await state()).account.plan, 10);
   await call("logoutall", {}, first);
   assert.equal((await state()).account, null);
@@ -609,19 +656,17 @@ test("free launch gating stays closed until the selected plan has its integratio
   assert.equal(await stage(), 0);
   Object.assign(env, {
     SALES: "pro",
-    WEBHOOK_SECRET: "s",
+    STRIPE_SECRET_KEY: "sk_test_fixture",
+    STRIPE_WEBHOOK_SECRET: "whsec_fixture",
     WEB_RISK_KEY: "k",
-    LEMON_KEY: "k",
-    STARTER_ID: "1",
-    STORE_ID: "1",
     CLERK_PUBLISHABLE_KEY: pk,
   });
   assert.equal(await stage(), 0);
   env.CLERK_SECRET_KEY = "sk_live_fixture";
+  assert.equal(await stage(), 0);
+  env.STRIPE_SECRET_KEY = "sk_live_fixture";
   assert.equal(await stage(), 10);
   Object.assign(env, {
-    PRO_ID: "2",
-    UPGRADE_ID: "3",
     CF_TOKEN: "c",
     ZONE_ID: "zone",
     CNAME: "go.example.org",

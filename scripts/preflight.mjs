@@ -75,10 +75,8 @@ if (problems.length) {
       "CLERK_ADMIN_USER_ID",
       ...(stage === "free"
         ? []
-        : ["LEMON_KEY", "WEBHOOK_SECRET", "STORE_ID", "STARTER_ID"]),
-      ...(stage === "pro"
-        ? ["PRO_ID", "UPGRADE_ID", "CF_TOKEN", "ZONE_ID", "CNAME"]
-        : []),
+        : ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]),
+      ...(stage === "pro" ? ["CF_TOKEN", "ZONE_ID", "CNAME"] : []),
     ].join(", "),
   );
 }

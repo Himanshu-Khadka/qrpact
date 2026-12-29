@@ -1,11 +1,10 @@
 import { authenticate, publicKey } from "./clerk";
 import { operations, isAdmin, support, notifyOperator } from "./operations";
 import { blockedDomain, domainScreening, quotaSeed } from "./static";
+import { checkout, sales, webhook } from "./stripe";
 import site from "../site.json";
 import production from "./production.json";
 import {
-  checkout,
-  sales,
   digest,
   domain,
   expect,
@@ -13,7 +12,6 @@ import {
   grant,
   hex,
   risk,
-  webhook,
   type Env,
 } from "./services";
 import { darkEnough, normalize, type Account } from "../lib/shared";
@@ -93,7 +91,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     return json({ ok: true, demo, clerkSchema });
   }
   if (action === "webhook") {
-    await webhook(e, await read(), req.headers.get("x-signature") || "");
+    await webhook(e, await read(), req.headers.get("stripe-signature") || "");
     return json({ ok: true });
   }
   if (action === "auth" && req.method === "GET")
@@ -287,7 +285,8 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       [10, 100].includes(b.plan) && b.plan > a.plan,
       "Choose an available plan.",
     );
-    if (!demo) return json(await checkout(e, a, b.plan, identity!.email));
+    if (!demo)
+      return json(await checkout(e, a, b.plan, identity!.email, identity!.id));
     await grant(e, a.email, random(12), b.plan, {
       amount: a.plan === 10 ? 3000 : b.plan === 100 ? 4900 : 1900,
       currency: "USD",
