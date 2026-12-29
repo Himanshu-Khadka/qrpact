@@ -830,7 +830,7 @@ export default function Home() {
                   Local demo · This simulates a purchase without charging you.
                 </p>
               ) : (
-                <p>Complete your one-time payment with Lemon Squeezy.</p>
+                <p>Complete your one-time payment on Stripe’s secure page.</p>
               )}
               <button
                 className="btn dark"

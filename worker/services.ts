@@ -9,11 +9,8 @@ export type Env = {
   WEB_RISK_KEY?: string;
   RESEND_KEY?: string;
   EMAIL_FROM?: string;
-  LEMON_KEY?: string;
-  STORE_ID?: string;
-  STARTER_ID?: string;
-  PRO_ID?: string;
-  WEBHOOK_SECRET?: string;
+  STRIPE_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
   CF_TOKEN?: string;
   ZONE_ID?: string;
   CNAME?: string;
@@ -23,7 +20,6 @@ export type Env = {
   CLERK_SECRET_KEY?: string;
   ALERT_EMAIL?: string;
   SALES?: "free" | "starter" | "pro";
-  UPGRADE_ID?: string;
 };
 export class Failure extends Error {
   constructor(
@@ -99,27 +95,55 @@ export async function risk(e: Env, target: string, demo = false) {
   );
   return Boolean(result.threat);
 }
+// One-time prices in US cents. The product IDs must exist in the Stripe account.
+export const items = {
+  starter: { product: "qrpact_starter", plan: 10, amount: 1900 },
+  pro: { product: "qrpact_pro", plan: 100, amount: 4900 },
+  upgrade: { product: "qrpact_upgrade", plan: 100, amount: 3000 },
+};
+const liveKey = (e: Env) => /^(sk|rk)_live_/.test(e.STRIPE_KEY || "");
+const isLocal = (e: Env) =>
+  ["localhost", "127.0.0.1"].includes(new URL(e.APP_ORIGIN).hostname);
+async function stripe(
+  e: Env,
+  path: string,
+  body?: URLSearchParams,
+  idempotencyKey?: string,
+) {
+  const res = await fetch("https://api.stripe.com/v1/" + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: "Bearer " + e.STRIPE_KEY,
+      "Stripe-Version": "2026-12-16.endive",
+      ...(body && { "Content-Type": "application/x-www-form-urlencoded" }),
+      ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
+    },
+    body: body?.toString(),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const { error } = await res.json().catch(() => ({ error: null }));
+    console.error("Stripe", path.split("/")[0], res.status, error?.code);
+    throw new Failure("Payment service unavailable. Please try again.", 503);
+  }
+  return res.json();
+}
 export function sales(e: Env, demo = false): number {
   if (demo) return 100;
   if (
     !["starter", "pro"].includes(e.SALES || "") ||
+    !(liveKey(e) || isLocal(e)) ||
     ![
-      e.STARTER_ID,
       e.SERVICE_KEY,
-      e.LEMON_KEY,
-      e.STORE_ID,
-      e.WEBHOOK_SECRET,
+      e.STRIPE_KEY,
+      e.STRIPE_WEBHOOK_SECRET,
       e.WEB_RISK_KEY,
       e.CLERK_PUBLISHABLE_KEY,
       e.CLERK_SECRET_KEY,
     ].every(Boolean)
   )
     return 0;
-  if (
-    e.SALES === "pro" &&
-    [e.PRO_ID, e.UPGRADE_ID, e.CF_TOKEN, e.ZONE_ID, e.CNAME].every(Boolean) &&
-    new Set([e.PRO_ID, e.UPGRADE_ID, e.STARTER_ID]).size === 3
-  )
+  if (e.SALES === "pro" && [e.CF_TOKEN, e.ZONE_ID, e.CNAME].every(Boolean))
     return 100;
   return 10;
 }
@@ -129,35 +153,36 @@ export async function checkout(
   plan: number,
   email: string,
 ) {
-  const variant =
-    plan === 10 ? e.STARTER_ID : a.plan === 10 ? e.UPGRADE_ID : e.PRO_ID;
-  needed(e.LEMON_KEY, e.STORE_ID, variant);
-  const res = await fetch("https://api.lemonsqueezy.com/v1/checkouts", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + e.LEMON_KEY,
-      Accept: "application/vnd.api+json",
-      "Content-Type": "application/vnd.api+json",
-    },
-    body: JSON.stringify({
-      data: {
-        type: "checkouts",
-        attributes: {
-          checkout_data: { email, custom: { account: a.email } },
-          product_options: {
-            enabled_variants: [Number(variant)],
-            redirect_url: e.APP_ORIGIN + "/?paid=1",
-          },
-        },
-        relationships: {
-          store: { data: { type: "stores", id: e.STORE_ID } },
-          variant: { data: { type: "variants", id: variant } },
-        },
-      },
-    }),
+  needed(e.STRIPE_KEY);
+  const name = plan === 10 ? "starter" : a.plan === 10 ? "upgrade" : "pro";
+  const item = items[name];
+  const body = new URLSearchParams({
+    mode: "payment",
+    // Stripe sells as merchant of record and handles sales tax, VAT and GST.
+    "managed_payments[enabled]": "true",
+    "line_items[0][quantity]": "1",
+    "line_items[0][price_data][currency]": "usd",
+    "line_items[0][price_data][product]": item.product,
+    "line_items[0][price_data][unit_amount]": String(item.amount),
+    customer_email: email,
+    success_url: e.APP_ORIGIN + "/?paid=1",
+    cancel_url: e.APP_ORIGIN + "/",
+    // Other apps share this Stripe account. The app tag keeps their orders apart.
+    "metadata[app]": "qrpact",
+    "metadata[item]": name,
+    "metadata[account]": a.email,
+    "payment_intent_data[metadata][app]": "qrpact",
   });
-  expect(res.ok, "Checkout unavailable. Please try again.", 503);
-  const url = (await res.json()).data?.attributes?.url;
+  // Reopening checkout within the hour returns the same page, so nobody pays twice.
+  const orders = await e.DB.prepare(
+    "SELECT count(*) n FROM orders WHERE email=?",
+  )
+    .bind(a.email)
+    .first<{ n: number }>();
+  const key = await digest(
+    [body, orders?.n, Math.floor(Date.now() / 3600000)].join("|"),
+  );
+  const { url } = await stripe(e, "checkout/sessions", body, "qrpact-" + key);
   expect(
     url && new URL(url).protocol === "https:",
     "Checkout unavailable.",
@@ -186,7 +211,7 @@ export async function grant(
     upgrade: false,
     status: "paid",
   };
-  // A late order_created must never resurrect a refunded order. An upgrade requires a paid base order.
+  // A late payment event must never resurrect a refunded order. An upgrade requires a paid base order.
   await e.DB.batch([
     sql(
       "INSERT INTO orders(id,email,plan,paid_at,amount,currency,status,upgrade,receipt) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=CASE WHEN orders.status='refunded' OR excluded.status='refunded' THEN 'refunded' WHEN orders.status='partial_refund' THEN orders.status ELSE excluded.status END WHERE orders.email=excluded.email",
@@ -207,52 +232,91 @@ export async function grant(
     ),0) WHERE email=?`).bind(email, email, email),
   ]);
 }
+async function signedByStripe(key: string, body: string, header: string) {
+  const parts = header.split(",").map((x) => x.trim().split("="));
+  const at = parts.find(([k]) => k === "t")?.[1] || "";
+  if (!/^\d+$/.test(at) || Math.abs(Date.now() / 1000 - Number(at)) > 300)
+    return false;
+  for (const [k, value] of parts)
+    if (k === "v1" && (await validSignature(key, at + "." + body, value)))
+      return true;
+  return false;
+}
 export async function webhook(e: Env, body: string, signature: string) {
-  needed(e.WEBHOOK_SECRET, e.STORE_ID, e.STARTER_ID);
+  needed(e.STRIPE_KEY, e.STRIPE_WEBHOOK_SECRET);
   expect(
-    await validSignature(e.WEBHOOK_SECRET!, body, signature),
+    await signedByStripe(e.STRIPE_WEBHOOK_SECRET!, body, signature),
     "Invalid signature.",
     401,
   );
-  const { meta, data } = JSON.parse(body);
-  if (!["order_created", "order_refunded"].includes(meta?.event_name)) return;
-  const attrs = data?.attributes;
-  const variant = String(attrs?.first_order_item?.variant_id);
-  const upgrade = variant === e.UPGRADE_ID;
-  const plan =
-    variant === e.STARTER_ID ? 10 : variant === e.PRO_ID || upgrade ? 100 : 0;
-  const refund = meta.event_name === "order_refunded";
-  const status = refund ? attrs?.status : "paid";
-  const prior = refund
-    ? await e.DB.prepare("SELECT email FROM orders WHERE id=?")
-        .bind(String(data.id))
-        .first<{ email: string }>()
-    : null;
-  const email = prior?.email || meta.custom_data?.account;
-  expect(
-    data?.type === "orders" &&
-      data.id &&
-      String(attrs?.store_id) === e.STORE_ID &&
-      attrs?.test_mode === false &&
-      (refund
-        ? ["refunded", "partial_refund"].includes(status)
-        : attrs?.status === "paid") &&
-      plan &&
-      typeof email === "string",
-    "Unrecognized order.",
-  );
-  const receipt = attrs?.urls?.receipt;
-  await grant(e, email, String(data.id), plan, {
-    upgrade,
-    status,
-    amount: Number.isSafeInteger(attrs.total) ? attrs.total : null,
-    currency: /^[A-Z]{3}$/.test(attrs.currency) ? attrs.currency : null,
-    receipt:
-      typeof receipt === "string" &&
-      /^https:\/\/([a-z0-9-]+\.)*lemonsqueezy\.com\//i.test(receipt)
-        ? receipt
+  const event = JSON.parse(body);
+  const object = event.data?.object;
+  if (
+    [
+      "checkout.session.completed",
+      "checkout.session.async_payment_succeeded",
+    ].includes(event.type)
+  ) {
+    // Sales from other apps and unfinished bank payments are acknowledged and ignored.
+    if (object?.metadata?.app !== "qrpact" || object.payment_status !== "paid")
+      return;
+    const name = object.metadata.item as keyof typeof items;
+    const { account } = object.metadata;
+    expect(
+      event.livemode === liveKey(e) &&
+        Object.hasOwn(items, name) &&
+        account &&
+        typeof object.payment_intent === "string",
+      "Unrecognized order.",
+    );
+    // Read the charge now, because a refund event can arrive before this one.
+    const { latest_charge: charge } = await stripe(
+      e,
+      "payment_intents/" + object.payment_intent + "?expand[]=latest_charge",
+    );
+    await grant(e, account, object.payment_intent, items[name].plan, {
+      upgrade: name === "upgrade",
+      status: refundStatus(charge) || "paid",
+      amount: Number.isSafeInteger(object.amount_total)
+        ? object.amount_total
         : null,
+      currency: /^[a-z]{3}$/.test(object.currency)
+        ? object.currency.toUpperCase()
+        : null,
+      receipt: /^https:\/\/([a-z0-9-]+\.)*(stripe|link)\.com\//i.test(
+        charge?.receipt_url || "",
+      )
+        ? charge.receipt_url
+        : null,
+    });
+    return;
+  }
+  const status =
+    event.type === "charge.refunded"
+      ? refundStatus(object)
+      : event.type === "charge.dispute.closed" && object?.status === "lost"
+        ? "refunded"
+        : null;
+  if (!status || typeof object.payment_intent !== "string") return;
+  // Refunds for other apps have no matching order here.
+  const order = await e.DB.prepare(
+    "SELECT email,plan,upgrade FROM orders WHERE id=?",
+  )
+    .bind(object.payment_intent)
+    .first<{ email: string; plan: number; upgrade: number }>();
+  if (!order) return;
+  expect(event.livemode === liveKey(e), "Unrecognized order.");
+  await grant(e, order.email, object.payment_intent, order.plan, {
+    upgrade: Boolean(order.upgrade),
+    status,
+    amount: null,
+    currency: null,
+    receipt: null,
   });
+}
+function refundStatus(charge?: { refunded: boolean; amount_refunded: number }) {
+  if (charge?.refunded) return "refunded";
+  return charge?.amount_refunded ? "partial_refund" : null;
 }
 export async function domain(
   e: Env,

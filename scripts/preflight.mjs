@@ -73,12 +73,8 @@ if (problems.length) {
       "CLERK_PUBLISHABLE_KEY",
       "CLERK_SECRET_KEY",
       "CLERK_ADMIN_USER_ID",
-      ...(stage === "free"
-        ? []
-        : ["LEMON_KEY", "WEBHOOK_SECRET", "STORE_ID", "STARTER_ID"]),
-      ...(stage === "pro"
-        ? ["PRO_ID", "UPGRADE_ID", "CF_TOKEN", "ZONE_ID", "CNAME"]
-        : []),
+      ...(stage === "free" ? [] : ["STRIPE_KEY", "STRIPE_WEBHOOK_SECRET"]),
+      ...(stage === "pro" ? ["CF_TOKEN", "ZONE_ID", "CNAME"] : []),
     ].join(", "),
   );
 }

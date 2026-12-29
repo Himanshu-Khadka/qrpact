@@ -17,7 +17,7 @@ export const policies: Record<
       ],
       [
         "Accounts, payments and support",
-        "We use Clerk for account registration, email verification and sign-in. Clerk may process your email address, profile details, device and network information, and information from a sign-in provider you choose. We link your Clerk user ID to your QRpact account and retain the original account email to keep code ownership and purchase history connected. We also process session identifiers, plan details, policy acceptance, order references, receipt links, amounts and payment status. Lemon Squeezy handles checkout and card information. We also process messages, contact details, reported links and moderation actions. We use this information to operate the service, protect users, resolve problems and meet legal obligations.",
+        "We use Clerk for account registration, email verification and sign-in. Clerk may process your email address, profile details, device and network information, and information from a sign-in provider you choose. We link your Clerk user ID to your QRpact account and retain the original account email to keep code ownership and purchase history connected. We also process session identifiers, plan details, policy acceptance, order references, receipt links, amounts and payment status. Stripe handles checkout and card information. We also process messages, contact details, reported links and moderation actions. We use this information to operate the service, protect users, resolve problems and meet legal obligations.",
       ],
       [
         "Cookies and storage",
@@ -29,7 +29,7 @@ export const policies: Record<
       ],
       [
         "Providers and international processing",
-        "Cloudflare hosts the site, redirects and database, Clerk manages authentication, Resend may deliver operational alerts, Google checks editable links and may check static destinations and Lemon Squeezy processes orders. They may process data outside your country and retain operational records under their own policies. We use service agreements and transfer safeguards where required. We may disclose information to comply with lawful requests or prevent harm. We do not sell data or share it for targeted advertising.",
+        "Cloudflare hosts the site, redirects and database, Clerk manages authentication, Resend may deliver operational alerts, Google checks editable links and may check static destinations, and Stripe processes orders. They may process data outside your country and retain operational records under their own policies. We use service agreements and transfer safeguards where required. We may disclose information to comply with lawful requests or prevent harm. We do not sell data or share it for targeted advertising.",
       ],
       [
         "Why and how long we keep information",
@@ -60,7 +60,7 @@ export const policies: Record<
       ],
       [
         "Checkout and delivery",
-        "Lemon Squeezy is the merchant of record. The checkout shows the final amount, any applicable taxes and payment terms. Access starts after payment confirmation. By buying, you request that digital access begin upon confirmation. A delay in confirmation does not require another purchase. Check your receipt or contact support. The refund policy and any mandatory rights in your country apply.",
+        "Purchases are sold through Link, a Stripe service that acts as the merchant of record. Your statement shows LINK.COM. The checkout shows the final amount, any applicable taxes and payment terms. Access starts after payment confirmation. By buying, you request that digital access begin upon confirmation. A delay in confirmation does not require another purchase. Check your receipt or contact support. The refund policy and any mandatory rights in your country apply.",
       ],
       [
         "What lifetime means",
@@ -91,7 +91,7 @@ export const policies: Record<
     sections: [
       [
         "How to request a refund",
-        "Select Billing or refund in the support form. Include the checkout email, order number, purchase date and a short explanation. Never include card numbers, passwords or sign-in codes. You can also use the support options on your Lemon Squeezy receipt.",
+        "Select Billing or refund in the support form. Include the checkout email, order number, purchase date and a short explanation. Never include card numbers, passwords or sign-in codes. You can also use the support options on your receipt from Link.",
       ],
       [
         "How requests are assessed",
@@ -99,7 +99,7 @@ export const policies: Record<
       ],
       [
         "Processing and timing",
-        "Lemon Squeezy processes approved refunds to the original payment method. Bank processing times and currency conversions vary. Partial refunds may require a manual review. If a payment is disputed, provide the order reference so we can investigate with the payment provider.",
+        "Stripe processes approved refunds to the original payment method. Bank processing times and currency conversions vary. Partial refunds may require a manual review. If a payment is disputed, provide the order reference so we can investigate with the payment provider.",
       ],
       [
         "What happens to codes",

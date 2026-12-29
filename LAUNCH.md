@@ -65,15 +65,17 @@ Try a real email sign-in, a safe static download, a support ticket, an abuse rep
 
 ## 3. Sell Starter after provider approval
 
-- Activate Lemon Squeezy as an eligible seller. Use a fixed one-time US$19 Starter variant for 10 codes. Enable receipt delivery. Keep Starter and Pro as one-time products. Do not configure a subscription.
-- Add LEMON_KEY, STORE_ID, STARTER_ID and WEBHOOK_SECRET to the Worker. Use live store and variant IDs as strings. Subscribe the signed webhook at https://go.YOURDOMAIN/api/webhook to order_created and order_refunded. The Worker also accepts that route on the app hostname.
+- Turn on Managed Payments in Stripe (Settings > Managed Payments) and accept its terms. Stripe reviews eligibility. It then sells as merchant of record and handles sales tax, VAT and GST in the countries it covers. Set a monitored support email in Stripe.
+- Create three products in Stripe with these exact IDs and a tax code that is eligible for Managed Payments: qrpact_starter, qrpact_pro and qrpact_upgrade. The amounts live in worker/services.ts: US$19 for Starter, US$49 for Pro and US$30 for the upgrade. All are one-time payments. Do not configure a subscription.
+- Create a restricted key that can write Checkout Sessions and read Payment Intents, Charges and Products. Save it as the STRIPE_KEY Worker secret. Never commit it.
+- Add a webhook endpoint at https://YOURDOMAIN/api/webhook for checkout.session.completed, checkout.session.async_payment_succeeded, charge.refunded and charge.dispute.closed. Save its signing secret as STRIPE_WEBHOOK_SECRET. Other apps can share the Stripe account, because orders without the qrpact tag are ignored.
 - Set stage to starter in launch.json and run `npm run worker`. Paid buttons stay disabled until the necessary configuration is present. A configured key does not prove that an account is working.
-- Before advertising, verify a permitted purchase and refund using the provider’s approved process. The production endpoint rejects test-mode orders. Confirm a successful payment, correct account and amount, receipt, idempotent delivery, cancellation, delayed notification and a full refund. Do not issue a real payment solely for testing if your provider forbids it. A return to the checkout success page alone never grants a plan.
+- Before advertising, verify a permitted purchase and refund using the provider’s approved process. Use a Stripe sandbox key on localhost first. Sales stay closed on a public domain unless the key is live. Confirm a successful payment, correct account and amount, receipt, idempotent delivery, cancellation, delayed notification and a full refund. Do not issue a real payment solely for testing if your provider forbids it. A return to the checkout success page alone never grants a plan.
 - Print a sample only after the actual public domain works from a phone on mobile data. Scan the PNG, SVG and PDF. Change the target and verify the exact same printed code now opens it. Try a slow network and a low-light scan.
 
 ## 4. Open Pro last
 
-Pro costs US$49 for 100 total codes and one customer-owned subdomain. Starter customers pay US$30 for an upgrade. Create separate fixed one-time variants and add PRO_ID and UPGRADE_ID. The upgrade requires a paid Starter order. Keep the upgrade variant out of public storefront listings.
+Pro costs US$49 for 100 total codes and one customer-owned subdomain. Starter customers pay US$30 for an upgrade. The upgrade requires a paid Starter order.
 
 Enable Cloudflare for SaaS in your zone. Provision the proxied fallback origin, CNAME target and Worker route for custom hostnames. Route /r/* on customer hosts to the same Worker. Cloudflare for SaaS routing depends on your zone, so the generated config does not install a zone-wide wildcard. If you add routes, preserve them in scripts/preflight.mjs before redeploying. Keep unrelated hostnames out of the fallback. Set CF_TOKEN with the minimum custom-hostname permissions, ZONE_ID and CNAME. Configure HTTP domain validation. Review per-host costs.
 

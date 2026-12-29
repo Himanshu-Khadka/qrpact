@@ -93,7 +93,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     return json({ ok: true, demo, clerkSchema });
   }
   if (action === "webhook") {
-    await webhook(e, await read(), req.headers.get("x-signature") || "");
+    await webhook(e, await read(), req.headers.get("stripe-signature") || "");
     return json({ ok: true });
   }
   if (action === "auth" && req.method === "GET")
