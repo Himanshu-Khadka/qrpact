@@ -100,6 +100,7 @@ export function sales(e: Env, demo = false): number {
     !["starter", "pro"].includes(e.SALES || "") ||
     ![
       e.STARTER_ID,
+      e.SERVICE_KEY,
       e.LEMON_KEY,
       e.STORE_ID,
       e.WEBHOOK_SECRET,

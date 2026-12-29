@@ -11,12 +11,12 @@ The existing GitHub deployment serves the static Next.js export and the API thro
 
 | Name | Value |
 | --- | --- |
-| CLERK_PUBLISHABLE_KEY | The production publishable key starting with pk_live_. Only this key is sent to the browser. |
+| CLERK_PUBLISHABLE_KEY | Optional override. The public production key for the existing QRpact origin is already set in worker/production.json. Other origins require their own publishable key. |
 | CLERK_SECRET_KEY | The matching server key starting with sk_live_. Keep it private. |
 | SERVICE_KEY | Keep your existing random secret for rate limits and DNS proofs. Generate one if missing. |
 | WEB_RISK_KEY | Keep your Google Web Risk API key for QR creation and safety checks. |
 
-No Clerk key belongs in GitHub or Next.js build variables. Resend is optional. To receive hourly operational summaries supply ALERT_EMAIL, RESEND_KEY and EMAIL_FROM together. The Operations inbox works without them.
+Never put a secret key in GitHub or Next.js build variables. Resend is optional. To receive hourly operational summaries supply ALERT_EMAIL, RESEND_KEY and EMAIL_FROM together. The Operations inbox works without them.
 
 ## 2. Upgrade D1, then release
 
@@ -35,7 +35,7 @@ Merge the branch and wait for Cloudflare to finish building and deploying. Old Q
 
 ## 3. Check the live site
 
-- Open [health](https://qrpact.khadkahimanshu.com.np/api/health) and verify ok is true and demo is false. [Auth config](https://qrpact.khadkahimanshu.com.np/api/auth) should show a public key. A null key means sign-in is disabled. Test keys are accepted only for localhost.
+- Open [health](https://qrpact.khadkahimanshu.com.np/api/health) and verify ok is true and demo is false. [Auth config](https://qrpact.khadkahimanshu.com.np/api/auth) should show a public key. A null key means sign-in is disabled. Check that clerkSchema is true in the health response before testing accounts. Test keys are accepted only for localhost.
 - Open [sign-up](https://qrpact.khadkahimanshu.com.np/sign-up/), verify an email and open My codes. Sign out and sign back in at [sign-in](https://qrpact.khadkahimanshu.com.np/sign-in/). Check existing plans and printed links. Test Google separately if enabled.
 - Copy your own production user ID beginning with user_ from Clerk → Users. Add it to the Worker as the secret **CLERK_ADMIN_USER_ID**, deploy the setting and refresh. Enable MFA for that owner. Confirm only this account can open Operations. ADMIN_EMAIL has no production privileges.
 - Try Account → Sign out everywhere on two devices. Test an anonymous static download in a private window. Scan an existing printed code without signing in. Check [LAUNCH.md](LAUNCH.md) before enabling sales.

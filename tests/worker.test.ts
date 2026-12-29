@@ -630,3 +630,43 @@ test("free launch gating stays closed until the selected plan has its integratio
   env.SALES = "free";
   assert.equal(await stage(), 0);
 });
+
+test("only QRpact inherits its production public key and protected writes still require a service key", async () => {
+  const { env, call } = setup();
+  const config = async () => (await call("auth", undefined, "", false)).json();
+  env.CLERK_SECRET_KEY = "sk_live_fixture";
+  assert.equal((await config()).publishableKey, null);
+  env.APP_ORIGIN = "https://qrpact.khadkahimanshu.com.np";
+  env.SERVICE_KEY = "";
+  assert.equal(
+    Buffer.from(
+      (await config()).publishableKey.slice(8),
+      "base64url",
+    ).toString(),
+    "clerk.khadkahimanshu.com.np$",
+  );
+  assert.equal((await call("state", undefined, "", false)).status, 200);
+  assert.equal((await call("support", {}, "", false)).status, 503);
+  assert.equal((await call("static", design, "", false)).status, 503);
+  env.CLERK_PUBLISHABLE_KEY = pk;
+  assert.equal((await config()).publishableKey, pk);
+  env.CLERK_SECRET_KEY = "";
+  assert.equal((await config()).publishableKey, null);
+});
+
+test("health distinguishes a working redirect database from a missing Clerk migration", async () => {
+  const { env, call } = setup();
+  const health = async () =>
+    (await call("health", undefined, "", false)).json();
+  assert.deepEqual(await health(), {
+    ok: true,
+    demo: false,
+    clerkSchema: true,
+  });
+  await env.DB.prepare("DROP INDEX accounts_clerk_id").run();
+  assert.deepEqual(await health(), {
+    ok: true,
+    demo: false,
+    clerkSchema: false,
+  });
+});

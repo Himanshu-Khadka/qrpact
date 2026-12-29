@@ -1,6 +1,7 @@
 import { authenticate, publicKey } from "./clerk";
 import { operations, isAdmin, support, notifyOperator } from "./operations";
 import site from "../site.json";
+import production from "./production.json";
 import {
   checkout,
   sales,
@@ -34,6 +35,7 @@ const json = (
     headers: { "Cache-Control": "no-store", ...headers },
   });
 async function quota(e: Env, key: string, max: number, period = day) {
+  needed(e.SERVICE_KEY);
   const window = Math.floor(time() / period);
   const bucket = await digest(e.SERVICE_KEY + "|" + window + "|" + key);
   const row = await e.DB.prepare(
@@ -48,6 +50,9 @@ async function quota(e: Env, key: string, max: number, period = day) {
   );
 }
 async function api(req: Request, e: Env, action: string, demo: boolean) {
+  // Only the public key is bundled. A Worker binding takes precedence.
+  if (!demo && e.APP_ORIGIN === production.origin && !e.CLERK_PUBLISHABLE_KEY)
+    e = { ...e, CLERK_PUBLISHABLE_KEY: production.clerkPublishableKey };
   const db = e.DB;
   const stmt = (q: string, ...args: (string | number)[]) =>
     db.prepare(q).bind(...args);
@@ -75,7 +80,17 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
   };
   if (action === "health" && req.method === "GET") {
     await e.DB.prepare("SELECT id FROM codes LIMIT 1").first();
-    return json({ ok: true, demo });
+    // Test the schema without reading any customer data.
+    let clerkSchema = false;
+    try {
+      await e.DB.prepare(
+        "SELECT a.clerk_id, a.accepted_at, c.archived, o.receipt FROM accounts a INDEXED BY accounts_clerk_id, codes c, orders o LIMIT 0",
+      ).all();
+      clerkSchema = true;
+    } catch {
+      // The redirect database can be online while account migrations are pending.
+    }
+    return json({ ok: true, demo, clerkSchema });
   }
   if (action === "webhook") {
     await webhook(e, await read(), req.headers.get("x-signature") || "");
@@ -83,7 +98,6 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
   }
   if (action === "auth" && req.method === "GET")
     return json({ demo, publishableKey: demo ? null : publicKey(e) });
-  needed(e.SERVICE_KEY);
   if (req.method === "POST") {
     expect(
       (demo || req.headers.get("origin") === e.APP_ORIGIN) &&
