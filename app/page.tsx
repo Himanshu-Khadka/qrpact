@@ -526,6 +526,12 @@ export default function Home() {
                 : state.codes.length + " of " + account.plan + " codes used"}
             </small>
           )}
+          {!dynamic && state.domainScreening && (
+            <small className="screeningNote">
+              Cloudflare checks the domain only. Test the full link before
+              printing.
+            </small>
+          )}
           <DownloadBar
             busy={busy}
             action={generate}

@@ -4,7 +4,8 @@ export type Env = {
   DB: D1Database;
   APP_ORIGIN: string;
   SHORT_ORIGIN: string;
-  SERVICE_KEY: string;
+  SERVICE_KEY?: string;
+  STATIC_DOMAIN_SCREENING?: "on" | "off";
   WEB_RISK_KEY?: string;
   RESEND_KEY?: string;
   EMAIL_FROM?: string;
@@ -73,7 +74,11 @@ export async function validSignature(
 }
 export async function risk(e: Env, target: string, demo = false) {
   if (demo) return new URL(target).hostname === "unsafe.example.com";
-  needed(e.WEB_RISK_KEY);
+  expect(
+    e.WEB_RISK_KEY,
+    "Google Web Risk is not configured for this link yet.",
+    503,
+  );
   const url = new URL("https://webrisk.googleapis.com/v1/uris:search");
   for (const threat of ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"])
     url.searchParams.append("threatTypes", threat);
@@ -279,7 +284,7 @@ export async function domain(
   const existing = host === a.domain && a.domain_id;
   const cname = e.CNAME || new URL(e.SHORT_ORIGIN).hostname;
   if (demo) return { cname, active: false, demo: true };
-  needed(e.ZONE_ID, e.CF_TOKEN);
+  needed(e.ZONE_ID, e.CF_TOKEN, e.SERVICE_KEY);
   // Require a per-account proof before registering the hostname with Cloudflare.
   const proof =
     "qrpact=" + (await digest(e.SERVICE_KEY + "|" + a.email + "|" + host));

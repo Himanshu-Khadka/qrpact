@@ -153,10 +153,12 @@ export function How() {
         <p>
           Dynamic scans are counted by UTC day and approximate country. We don’t
           store scanner IP addresses, cookies or device information in
-          analytics. In production, destination URLs are sent to Google Web Risk
-          for safety checks. Static destinations aren’t saved, so we can’t
-          recheck them after download. Free downloads are limited to 25 per
-          network per UTC day.
+          analytics. During the free launch, Cloudflare can check the domain of
+          a static link for malware and phishing. When Google Web Risk is
+          enabled, it checks the full destination URL. Editable codes require
+          Google Web Risk. Static destinations aren’t saved, so we can’t recheck
+          them after download. Free downloads are limited to 25 per network per
+          UTC day.
         </p>
       </details>
     </section>

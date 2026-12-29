@@ -13,7 +13,7 @@ export const policies: Record<
       ],
       [
         "Creating and managing codes",
-        "For a free download, we send the destination URL for a safety check. We do not save it as a code in our database. The static design and logo are rendered in your browser. For editable codes we store your email, printed URL, destination, design, optional name and folder, timestamps, safety status, scan totals and any custom hostname and verification details. Avoid putting secrets, personal records or access tokens in links or designs. Anyone with a printed code can discover its destination.",
+        "For a free download, QRpact validates the destination and checks it as described below. We do not save it as a code in our database. The static design and logo are rendered in your browser. For editable codes we store your email, printed URL, destination, design, optional name and folder, timestamps, safety status, scan totals and any custom hostname and verification details. Avoid putting secrets, personal records or access tokens in links or designs. Anyone with a printed code can discover its destination.",
       ],
       [
         "Accounts, payments and support",
@@ -25,11 +25,11 @@ export const policies: Record<
       ],
       [
         "Safety and fraud prevention",
-        "Google Web Risk receives destination URLs when you download static codes, create or update dynamic codes and during periodic dynamic checks. For creator and support rate limits, we derive short-lived identifiers from your network address or email using a secret and a time window. These identifiers are separate from scan analytics. Automated safety decisions can be appealed.",
+        "During the free launch, when Google Web Risk is unconfigured, we send only the hostname to Cloudflare’s malware and phishing DNS filter for static downloads. This check cannot detect unsafe pages on an otherwise legitimate domain. When enabled, Google Web Risk receives the full destination URL for static downloads. Editable links always require Google Web Risk checks on creation, changes and periodic review. For creator and support rate limits, we derive short-lived identifiers from your network address or email using a secret and a time window. These identifiers are separate from scan analytics. Automated safety decisions can be appealed.",
       ],
       [
         "Providers and international processing",
-        "Cloudflare hosts the site, redirects and database, Clerk manages authentication, Resend may deliver operational alerts, Google checks destinations and Lemon Squeezy processes orders. They may process data outside your country and retain operational records under their own policies. We use service agreements and transfer safeguards where required. We may disclose information to comply with lawful requests or prevent harm. We do not sell data or share it for targeted advertising.",
+        "Cloudflare hosts the site, redirects and database, Clerk manages authentication, Resend may deliver operational alerts, Google checks editable links and may check static destinations and Lemon Squeezy processes orders. They may process data outside your country and retain operational records under their own policies. We use service agreements and transfer safeguards where required. We may disclose information to comply with lawful requests or prevent harm. We do not sell data or share it for targeted advertising.",
       ],
       [
         "Why and how long we keep information",

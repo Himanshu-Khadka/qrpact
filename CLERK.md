@@ -13,8 +13,8 @@ The existing GitHub deployment serves the static Next.js export and the API thro
 | --- | --- |
 | CLERK_PUBLISHABLE_KEY | Optional override. The public production key for the existing QRpact origin is already set in worker/production.json. Other origins require their own publishable key. |
 | CLERK_SECRET_KEY | The matching server key starting with sk_live_. Keep it private. |
-| SERVICE_KEY | Keep your existing random secret for rate limits and DNS proofs. Generate one if missing. |
-| WEB_RISK_KEY | Keep your Google Web Risk API key for QR creation and safety checks. |
+| SERVICE_KEY | Required before sales or customer DNS proofs. During the free launch QRpact can instead create a random daily salt in D1 for rate limits. |
+| WEB_RISK_KEY | Add this to enable full URL checks. The free launch uses Cloudflare domain filtering for static codes until it is set. Editable links always require Web Risk. |
 
 Never put a secret key in GitHub or Next.js build variables. Resend is optional. To receive hourly operational summaries supply ALERT_EMAIL, RESEND_KEY and EMAIL_FROM together. The Operations inbox works without them.
 

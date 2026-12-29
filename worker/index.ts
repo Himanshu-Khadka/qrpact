@@ -1,5 +1,6 @@
 import { authenticate, publicKey } from "./clerk";
 import { operations, isAdmin, support, notifyOperator } from "./operations";
+import { blockedDomain, domainScreening, quotaSeed } from "./static";
 import site from "../site.json";
 import production from "./production.json";
 import {
@@ -11,7 +12,6 @@ import {
   Failure,
   grant,
   hex,
-  needed,
   risk,
   webhook,
   type Env,
@@ -35,9 +35,9 @@ const json = (
     headers: { "Cache-Control": "no-store", ...headers },
   });
 async function quota(e: Env, key: string, max: number, period = day) {
-  needed(e.SERVICE_KEY);
   const window = Math.floor(time() / period);
-  const bucket = await digest(e.SERVICE_KEY + "|" + window + "|" + key);
+  const seed = await quotaSeed(e, (window + 1) * period);
+  const bucket = await digest(seed + "|" + window + "|" + key);
   const row = await e.DB.prepare(
     "INSERT INTO quotas VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET count=count+1 RETURNING count",
   )
@@ -213,7 +213,9 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     const target = normalize(b.target);
     expect(target, "Enter a valid public website URL.");
     expect(
-      !(await risk(e, target, demo)),
+      !(action === "static" && !demo && domainScreening(e)
+        ? await blockedDomain(target)
+        : await risk(e, target, demo)),
       "This link was flagged as unsafe. Use another destination.",
       422,
     );
@@ -253,6 +255,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       codes,
       demo,
       orders,
+      domainScreening: !demo && domainScreening(e),
       sales: demo || publicKey(e) ? sales(e, demo) : 0,
       admin: isAdmin(e, a?.email, demo, identity?.id),
     });

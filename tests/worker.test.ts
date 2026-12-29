@@ -670,3 +670,100 @@ test("health distinguishes a working redirect database from a missing Clerk migr
     clerkSchema: false,
   });
 });
+
+test("free static screening sends only a hostname and enforces the daily quota across isolates", async (t) => {
+  const { env, call } = setup();
+  env.SALES = "free";
+  env.STATIC_DOMAIN_SCREENING = "on";
+  delete env.SERVICE_KEY;
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    requests.push(url.href);
+    return Response.json({
+      Status: 0,
+      Answer: [{ type: 1, data: "192.0.2.1" }],
+    });
+  });
+  const download = () =>
+    call(
+      "static",
+      { target: "https://shop.example.org/checkout?secret=abc" },
+      "",
+      false,
+    );
+  assert.equal(
+    (await (await call("state", undefined, "", false)).json()).domainScreening,
+    true,
+  );
+  assert.equal((await download()).status, 200);
+  assert.deepEqual(requests, [
+    "https://security.cloudflare-dns.com/dns-query?name=shop.example.org&type=A",
+  ]);
+  env.DB = new Proxy(env.DB, {});
+  const batch = await Promise.all(Array.from({ length: 25 }, download));
+  assert.equal(batch.filter((r) => r.status === 200).length, 24);
+  assert.equal(batch.filter((r) => r.status === 429).length, 1);
+  assert.equal(requests.length, 25);
+  assert.equal(
+    (
+      await env.DB.prepare("SELECT count(*) AS n FROM quota_salts").first<{
+        n: number;
+      }>()
+    )?.n,
+    1,
+  );
+  const row = await env.DB.prepare("SELECT bucket,count FROM quotas").first<{
+    bucket: string;
+    count: number;
+  }>();
+  assert.match(row!.bucket, /^[0-9a-f]{64}$/);
+  assert.equal(row!.count, 26);
+});
+
+test("free screening blocks flagged domains, invalid URLs, and lookup failures. Web Risk failures never downgrade", async (t) => {
+  const { env, call } = setup();
+  env.SALES = "free";
+  env.STATIC_DOMAIN_SCREENING = "on";
+  let value: unknown = { Status: 0, Answer: [{ type: 1, data: "0.0.0.0" }] };
+  let dnsCalls = 0,
+    googleCalls = 0;
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.hostname === "webrisk.googleapis.com") {
+      googleCalls++;
+      return value === null
+        ? new Response("", { status: 503 })
+        : Response.json(value);
+    }
+    dnsCalls++;
+    if (value === null) throw Error("DNS timeout");
+    return Response.json(value);
+  });
+  const download = (url = target) => call("static", { target: url }, "", false);
+  assert.equal((await download("javascript:alert(1)")).status, 400);
+  assert.equal(dnsCalls, 0);
+  assert.equal((await download()).status, 422);
+  value = { Status: 3 };
+  assert.equal((await download()).status, 422);
+  value = null;
+  assert.equal((await download()).status, 503);
+  const count = dnsCalls;
+  env.WEB_RISK_KEY = "test";
+  assert.equal((await download()).status, 503);
+  value = { threat: { threatTypes: ["MALWARE"] } };
+  assert.equal((await download()).status, 422);
+  value = {};
+  assert.equal((await download()).status, 200);
+  assert.equal(googleCalls, 3);
+  delete env.WEB_RISK_KEY;
+  env.SALES = "starter";
+  assert.equal((await download()).status, 503);
+  assert.equal(dnsCalls, count);
+});
+
+test("editable codes never use the domain-only filter", async () => {
+  const { env } = setup();
+  env.SALES = "free";
+  env.STATIC_DOMAIN_SCREENING = "on";
+  const { risk } = await import("../worker/services");
+  await assert.rejects(risk(env, target), /Web Risk/);
+});

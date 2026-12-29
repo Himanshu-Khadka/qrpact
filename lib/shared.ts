@@ -26,6 +26,7 @@ export type State = {
   demo: boolean;
   admin?: boolean;
   sales?: number;
+  domainScreening?: boolean;
   orders?: Order[];
 };
 export const linkFor = (c: Pick<Code, "origin" | "id">) =>
