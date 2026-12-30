@@ -20,7 +20,7 @@
   "vars": {
     "APP_ORIGIN": "https://qrpact.khadkahimanshu.com.np",
     "SHORT_ORIGIN": "https://qrpact.khadkahimanshu.com.np",
-    "SALES": "free",
+    "SALES": "starter",
     "STATIC_DOMAIN_SCREENING": "on"
   }
 }
