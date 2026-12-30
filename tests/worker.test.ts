@@ -352,6 +352,7 @@ test("checkout sends the fixed price for each plan and reuses an open page", asy
   const { body } = sent[0];
   assert.equal(body.get("mode"), "payment");
   assert.equal(body.get("managed_payments[enabled]"), "true");
+  assert.equal(body.get("allow_promotion_codes"), "true");
   assert.equal(body.get("line_items[0][price_data][currency]"), "usd");
   assert.equal(body.get("customer_email"), "pay@example.org");
   assert.equal(body.get("metadata[account]"), "buyer@example.org");

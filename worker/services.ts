@@ -165,6 +165,8 @@ export async function checkout(
     "line_items[0][price_data][product]": item.product,
     "line_items[0][price_data][unit_amount]": String(item.amount),
     customer_email: email,
+    // Invite codes are managed in Stripe and limited to one product there.
+    allow_promotion_codes: "true",
     success_url: e.APP_ORIGIN + "/?paid=1",
     cancel_url: e.APP_ORIGIN + "/",
     // Other apps share this Stripe account. The app tag keeps their orders apart.
