@@ -7,6 +7,7 @@ export const topics = [
   ["acceptable-use", "Acceptable use"],
   ["status", "Status"],
   ["support", "Support"],
+  ["verify", "Verify a history"],
 ];
 export function Footer({ report }: { report?: () => void }) {
   return (

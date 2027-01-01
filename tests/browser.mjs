@@ -89,7 +89,36 @@ try {
     out + "pdf",
   ]);
   decode("pdf.png", target);
+  // Wi-Fi and contact codes are made without sending anything.
+  const calls = [];
+  const watch = (q) => q.url().includes("/api/") && calls.push(q.url());
+  page.on("request", watch);
+  await click("Remove");
+  await click("File format: PDF");
+  await page.locator(".menu button").nth(0).click();
+  await click("Wi-Fi");
+  await click("Download QR code");
+  await text("Enter the network name.");
+  await input("Network name").fill("Café; Guest");
+  await input("Password").fill("pass:word1");
+  assert.ok(!(await page.content()).includes("QR code for WIFI"));
+  await page.screenshot({ path: out + "wifi.png" });
+  await download("Download QR code", "wifi-code.png");
+  decode("wifi-code.png", "WIFI:T:WPA;S:Café\\; Guest;P:pass\\:word1;;");
+  await click("Contact");
+  await input("First name").fill("Ana");
+  await input("Phone").fill("+1 780 555 0100");
+  await page.screenshot({ path: out + "contact.png", fullPage: true });
+  await download("Download QR code", "contact-code.png");
+  decode(
+    "contact-code.png",
+    "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Ana;;;\r\nFN:Ana\r\nTEL;TYPE=CELL:+17805550100\r\nEND:VCARD",
+  );
+  assert.deepEqual(calls, []);
+  page.off("request", watch);
   await click("Dynamic QR");
+  assert.equal(await page.locator(".kinds button").count(), 3);
+  await input("Destination URL").fill(target);
   await click("See plans");
   await click("Get Pro");
   await input("Email address").fill("test-" + Date.now() + "@example.com");
@@ -115,7 +144,32 @@ try {
   await click("Save changes");
   await text("https://example.org/specials");
   await scan("https://example.org/specials");
-  await page.reload();
+  await click("Link history");
+  await text("Link changed");
+  await text("Every signature matches and no entry is missing.");
+  await page.screenshot({ path: out + "history.png" });
+  await download("Save signed record", "history.json");
+  await click("Close");
+  const verifyFile = async (content, heading) => {
+    await input("Open history file").setInputFiles({
+      name: "history.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(content),
+    });
+    await page.getByRole("heading", { name: heading }).waitFor();
+  };
+  await page.goto(base + "/verify/");
+  const saved = readFileSync(out + "history.json", "utf8");
+  await verifyFile(saved, "Genuine and complete");
+  await page.screenshot({ path: out + "verify.png", fullPage: true });
+  await verifyFile(
+    saved.replace("example.org/specials", "example.org/evil"),
+    "Don’t rely on this file",
+  );
+  const cut = JSON.parse(saved);
+  cut.records.shift();
+  await verifyFile(JSON.stringify(cut), "Don’t rely on this file");
+  await page.goto(base + "/#dashboard");
   await button("2 scans").waitFor();
   await page.screenshot({ path: out + "dashboard.png" });
   await click("2 scans");
@@ -137,6 +191,9 @@ try {
   await text("Report received");
   await click("Close");
   await page.setViewportSize({ width: 375, height: 812 });
+  await click("Wi-Fi");
+  await page.screenshot({ path: out + "phone-wifi.png", fullPage: true });
+  await click("Website");
   await input("Destination URL").fill("https://unsafe.example.com");
   await click("Download QR code");
   await text("This link was flagged as unsafe. Use another destination.");

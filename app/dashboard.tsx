@@ -11,6 +11,7 @@ import {
   Copy,
   Download,
   Globe2,
+  History,
   LogOut,
   Pencil,
   Plus,
@@ -92,7 +93,7 @@ export function Dashboard({
   account: () => void;
   select: (
     c: Code,
-    action: "stats" | "edit" | "download" | "duplicate" | "archive",
+    action: "stats" | "history" | "edit" | "download" | "duplicate" | "archive",
   ) => void;
   domain: () => void;
   logout: () => void;
@@ -276,6 +277,14 @@ export function Dashboard({
             <button className="btn" onClick={() => select(c, "edit")}>
               <Pencil />
               Edit
+            </button>
+            <button
+              className="btn"
+              title="Link history"
+              aria-label="Link history"
+              onClick={() => select(c, "history")}
+            >
+              <History />
             </button>
             <button
               className="btn"

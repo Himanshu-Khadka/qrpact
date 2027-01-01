@@ -35,6 +35,7 @@ for (const page of [
   "acceptable-use",
   "support",
   "status",
+  "verify",
 ]) {
   const file = "out/" + page + "/index.html";
   if (!existsSync(file)) problems.push("Run npm run build to generate " + file);

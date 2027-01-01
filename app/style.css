@@ -1400,3 +1400,140 @@ select,
 .authPage > small, .authPage > p { max-width: 360px; }
 .authPage > small a, .authPage > a:last-child { text-decoration: underline; }
 .authPage .cl-rootBox, .authPage .cl-cardBox { max-width: 100%; }
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.kinds.few {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.kinds button {
+  flex-direction: column;
+  gap: 6px;
+  min-height: 62px;
+  border: 1.3px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.kinds.few button {
+  flex-direction: row;
+  min-height: 44px;
+  font-size: 14px;
+}
+.kinds svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.9;
+}
+.kinds button:hover {
+  border-color: var(--ink);
+}
+.kinds button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--lime);
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+.fields label {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.fields .wide {
+  grid-column: 1/-1;
+}
+.fields input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0 12px;
+  border: 1.3px solid #c5c6c0;
+  border-radius: 10px;
+  background: white;
+  font-weight: 450;
+  font-size: 16px;
+}
+.fields textarea {
+  height: 78px;
+  padding: 10px 12px;
+  font-size: 16px;
+  font-weight: 450;
+}
+.fields input:focus,
+.fields select:focus {
+  border-color: var(--ink);
+  outline: 2px solid #b2ef6066;
+}
+.fields .tick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 500;
+}
+.tick input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--ink);
+}
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.history li {
+  display: grid;
+  gap: 5px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.history p {
+  font-size: 14px;
+}
+.history p span {
+  color: var(--ink);
+  font-weight: 600;
+}
+.note > svg {
+  vertical-align: -4px;
+}
+.verify {
+  display: grid;
+  gap: 32px;
+  max-width: 660px;
+}
+.verify section {
+  display: grid;
+  gap: 14px;
+}
+.verify h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.verify h2.error,
+.verify h2.ok {
+  font-size: 26px;
+  font-weight: 750;
+}
+@media (max-width: 480px) {
+  .kinds {
+    gap: 6px;
+  }
+  .kinds button {
+    font-size: 11.5px;
+    min-height: 56px;
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

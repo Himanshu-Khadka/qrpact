@@ -5,7 +5,7 @@ export const metadata = {
   applicationName: "QRpact",
   title: "QRpact — QR codes that last",
   description:
-    "Print once. Change anytime. Create free static QR codes or pay once for editable links with private scan counts. Download PNG, SVG and PDF.",
+    "Create free QR codes for links, Wi-Fi, contacts, WhatsApp, events and more. Pay once for links you can change after printing, with private scan counts. Download PNG, SVG and PDF.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

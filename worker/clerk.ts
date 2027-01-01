@@ -100,6 +100,7 @@ export async function authenticate(req: Request, e: Env) {
     account,
     email,
     id: user.id,
+    session: session.id,
     async revokeAll() {
       // Revoke other sessions first so the current device can retry on failure.
       for (let page = 0; page < 10; page++) {

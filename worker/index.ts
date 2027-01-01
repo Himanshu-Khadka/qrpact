@@ -1,5 +1,13 @@
 import { authenticate, publicKey } from "./clerk";
 import { operations, isAdmin, support, notifyOperator } from "./operations";
+import {
+  eraseOldDetails,
+  history,
+  logged,
+  prove,
+  publicKeys,
+  type Change,
+} from "./history";
 import { blockedDomain, domainScreening, quotaSeed } from "./static";
 import site from "../site.json";
 import production from "./production.json";
@@ -98,6 +106,9 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
   }
   if (action === "auth" && req.method === "GET")
     return json({ demo, publishableKey: demo ? null : publicKey(e) });
+  // The public half of each signing key, so records can be checked elsewhere.
+  if (action === "keys" && req.method === "GET")
+    return json({ algorithm: "Ed25519", keys: await publicKeys(e) });
   if (req.method === "POST") {
     expect(
       (demo || req.headers.get("origin") === e.APP_ORIGIN) &&
@@ -209,6 +220,10 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     ).run();
     return json({ ok: true });
   }
+  if (action === "proof") {
+    await quota(e, "proof" + client, 200);
+    return json({ results: await prove(e, b.records) });
+  }
   const check = async () => {
     const target = normalize(b.target);
     expect(target, "Enter a valid public website URL.");
@@ -261,8 +276,15 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     });
   }
   expect(a, "Please sign in to continue.", 401);
+  const actor = {
+    ip: client,
+    browser: (req.headers.get("user-agent") || "").slice(0, 300),
+    country: (req as Request & { cf?: { country?: string } }).cf?.country || "",
+    session: identity?.session ?? session.slice(0, 16),
+    email: identity?.email ?? a.email,
+  };
   if (action === "ops")
-    return json(await operations(e, a.email, b, demo, identity?.id));
+    return json(await operations(e, a.email, b, demo, identity?.id, actor));
   if (action === "logoutall") {
     if (identity) {
       await identity.revokeAll();
@@ -309,6 +331,17 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     ).all();
     return json(scans.results);
   }
+  if (action === "history") {
+    const code = await stmt(
+      "SELECT id,owner,origin,target FROM codes WHERE id=? AND owner=?",
+      String(b.id),
+      a.email,
+    ).first<{ id: string; owner: string; origin: string; target: string }>();
+    expect(code, "QR code not found.", 404);
+    return json(
+      await history(e, { ...code, link: code.origin + "/r/" + code.id }),
+    );
+  }
   expect(a.plan, "Choose a plan first.", 403);
   await quota(e, "changes" + a.email, 500);
   if (action === "archive") {
@@ -321,6 +354,23 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     expect(result.meta.changes, "QR code not found.", 404);
     return json({ ok: true });
   }
+  const entry = async (
+    event: Change["event"],
+    code: string,
+    origin: string,
+    from: string,
+    to: string,
+  ): Promise<Change> => ({
+    owner: a.email,
+    account: identity?.id ?? (await digest(a.email)).slice(0, 16),
+    by: "owner",
+    event,
+    code,
+    link: origin + "/r/" + code,
+    from,
+    to,
+    actor,
+  });
   const name = String(b.name || "").trim(),
     folder = String(b.folder || "").trim();
   expect(
@@ -345,21 +395,28 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     const target = await check();
     const id = random(6);
     // The quota check and insert are a single D1 statement, even for concurrent requests.
-    const result = await stmt(
-      "INSERT INTO codes(id,owner,origin,target,color,logo,created,checked,name,folder) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM codes WHERE owner=?) < (SELECT plan FROM accounts WHERE email=?)",
-      id,
-      a.email,
-      origin,
-      target,
-      b.color,
-      b.logo,
-      time(),
-      time(),
-      name,
-      folder,
-      a.email,
-      a.email,
-    ).run();
+    const [result] = await logged(
+      e,
+      await entry("created", id, origin, "", target),
+      (log) => [
+        stmt(
+          "INSERT INTO codes(id,owner,origin,target,color,logo,created,checked,name,folder) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM codes WHERE owner=?) < (SELECT plan FROM accounts WHERE email=?)",
+          id,
+          a.email,
+          origin,
+          target,
+          b.color,
+          b.logo,
+          time(),
+          time(),
+          name,
+          folder,
+          a.email,
+          a.email,
+        ),
+        log("EXISTS(SELECT 1 FROM codes WHERE id=?)", id),
+      ],
+    );
     expect(
       result.meta.changes,
       "Your plan's code limit has been reached.",
@@ -369,10 +426,11 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
   }
   if (action === "edit") {
     const prior = await stmt(
-      "SELECT color,logo,name,folder,origin FROM codes WHERE id=? AND owner=?",
+      "SELECT target,color,logo,name,folder,origin FROM codes WHERE id=? AND owner=?",
       String(b.id),
       a.email,
     ).first<{
+      target: string;
       color: string;
       logo: string;
       name: string;
@@ -385,8 +443,10 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       !target.startsWith(prior.origin + "/r/" + b.id),
       "A link cannot point back to itself.",
     );
-    const result = await stmt(
-      "UPDATE codes SET target=?,checked=?,unsafe=0,color=?,logo=?,name=?,folder=? WHERE id=? AND owner=?",
+    // The update applies only to the destination we read, so the record of what
+    // it replaced is always right.
+    const update = stmt(
+      "UPDATE codes SET target=?,checked=?,unsafe=0,color=?,logo=?,name=?,folder=? WHERE id=? AND owner=? AND target=?",
       target,
       time(),
       b.color ?? prior.color,
@@ -395,8 +455,37 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       b.folder === undefined ? prior.folder : folder,
       String(b.id),
       a.email,
-    ).run();
-    expect(result.meta.changes, "QR code not found.", 404);
+      prior.target,
+    );
+    const result =
+      target === prior.target
+        ? await update.run()
+        : (
+            await logged(
+              e,
+              await entry(
+                "changed",
+                String(b.id),
+                prior.origin,
+                prior.target,
+                target,
+              ),
+              (log) => [
+                log(
+                  "EXISTS(SELECT 1 FROM codes WHERE id=? AND owner=? AND target=?)",
+                  String(b.id),
+                  a.email,
+                  prior.target,
+                ),
+                update,
+              ],
+            )
+          )[1];
+    expect(
+      result.meta.changes,
+      "This code just changed in another window. Refresh and try again.",
+      409,
+    );
     return json({ ok: true });
   }
   throw new Failure("Not found.", 404);
@@ -497,6 +586,7 @@ export async function recheck(e: Env) {
       .bind(now)
       .run();
   if (now % 86400 < 60) {
+    await eraseOldDetails(e, now);
     await e.DB.batch(
       ["reports", "tickets"].map((table) =>
         e.DB.prepare(

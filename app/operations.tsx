@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { Ops, Order, State } from "../lib/shared";
+import type { HistoryData, Ops, Order, State } from "../lib/shared";
+import { Entries, HistoryStatus, saveHistory } from "./history";
 import { RefreshCw } from "lucide-react";
 const date = (value: number | null) =>
   value ? new Date(value * 1000).toLocaleString() : "—";
@@ -73,6 +74,20 @@ export function Operations({ demo }: { demo: boolean }) {
     [link, setLink] = useState(""),
     [notice, setNotice] = useState("");
   const [closed, setClosed] = useState(false);
+  const [past, setPast] = useState<HistoryData>();
+  async function lookup() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setPast(undefined);
+    try {
+      setPast(await api<HistoryData>("ops", { action: "history", link }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function load(body: Record<string, unknown> = {}) {
     setBusy(true);
     setError("");
@@ -203,7 +218,9 @@ export function Operations({ demo }: { demo: boolean }) {
           <h2>Link moderation</h2>
           <p>
             Paste a printed URL. A manual block stays in effect through
-            destination edits and safety checks.
+            destination edits and safety checks. Link history shows every
+            address this code has opened, and the account, network and browser
+            behind each change. Each look is logged.
           </p>
           <form onSubmit={(e) => e.preventDefault()}>
             <input
@@ -214,6 +231,9 @@ export function Operations({ demo }: { demo: boolean }) {
               onChange={(e) => setLink(e.target.value)}
             />
             <div className="actions">
+              <button className="btn" disabled={busy || !link} onClick={lookup}>
+                Link history
+              </button>
               {["block", "unblock"].map((action) => (
                 <button
                   key={action}
@@ -230,6 +250,23 @@ export function Operations({ demo }: { demo: boolean }) {
             </div>
             <small role="status">{notice || error}</small>
           </form>
+          {past && (
+            <article className="boxed case">
+              <strong>{past.link}</strong>
+              <p>Owner {past.owner}</p>
+              {past.entries.length ? (
+                <>
+                  <HistoryStatus data={past} />
+                  <Entries entries={past.entries.slice(0, 50)} />
+                </>
+              ) : (
+                <p>No changes recorded since the history started.</p>
+              )}
+              <button className="btn" onClick={() => saveHistory(past)}>
+                Save signed record
+              </button>
+            </article>
+          )}
           <h2>Recent orders</h2>
           {data.recent.map((o) => (
             <article key={o.id} className="case">

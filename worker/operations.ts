@@ -1,5 +1,6 @@
 import { categories, normalize } from "../lib/shared";
-import { expect, type Env } from "./services";
+import { history, logged, type Actor } from "./history";
+import { digest, expect, type Env } from "./services";
 
 const now = () => Math.floor(Date.now() / 1000);
 export function isAdmin(
@@ -42,7 +43,8 @@ export async function operations(
   email: string,
   b: Record<string, unknown>,
   demo: boolean,
-  id?: string,
+  id: string | undefined,
+  actor: Actor,
 ) {
   expect(isAdmin(e, email, demo, id), "Access denied.", 403);
   const db = e.DB,
@@ -58,7 +60,7 @@ export async function operations(
         .prepare("INSERT INTO audit(actor,event,item,created) VALUES(?,?,?,?)")
         .bind(email, action, table + "/" + String(b.id), now()),
     ]);
-  } else if (action === "block" || action === "unblock") {
+  } else if (["block", "unblock", "history"].includes(String(action))) {
     const raw =
       normalize(b.link) ||
       (typeof b.link === "string" && b.link.startsWith(e.SHORT_ORIGIN + "/r/")
@@ -68,15 +70,60 @@ export async function operations(
     const u = new URL(raw);
     const id = u.pathname.match(/^\/r\/([a-f0-9]{12})$/)?.[1];
     expect(id, "Enter a QRpact short link.");
-    const [r] = await db.batch([
-      db
-        .prepare("UPDATE codes SET suspended=? WHERE id=? AND origin=?")
-        .bind(Number(action === "block"), id, u.origin),
-      db
-        .prepare("INSERT INTO audit(actor,event,item,created) VALUES(?,?,?,?)")
-        .bind(email, action, id, now()),
-    ]);
-    expect(r.meta.changes, "No matching code on that hostname.", 404);
+    const code = await db
+      .prepare(
+        "SELECT c.id,c.owner,c.target,c.suspended,a.clerk_id FROM codes c JOIN accounts a ON a.email=c.owner WHERE c.id=? AND c.origin=?",
+      )
+      .bind(id, u.origin)
+      .first<{
+        id: string;
+        owner: string;
+        target: string;
+        suspended: number;
+        clerk_id: string | null;
+      }>();
+    expect(code, "No matching code on that hostname.", 404);
+    const link = u.origin + "/r/" + id;
+    const audit = db
+      .prepare("INSERT INTO audit(actor,event,item,created) VALUES(?,?,?,?)")
+      .bind(email, String(action), id, now());
+    if (action === "history") {
+      // Opening someone's encrypted details leaves its own trace.
+      await audit.run();
+      return {
+        ...(await history(e, { ...code, link }, true)),
+        owner: code.owner,
+        link,
+      };
+    }
+    const next = Number(action === "block");
+    if (code.suspended === next) await audit.run();
+    else
+      await logged(
+        e,
+        {
+          owner: code.owner,
+          account: code.clerk_id ?? (await digest(code.owner)).slice(0, 16),
+          by: "operator",
+          event: next ? "blocked" : "unblocked",
+          code: id,
+          link,
+          from: code.target,
+          to: next ? "" : code.target,
+          actor,
+        },
+        (log) => [
+          log(
+            "EXISTS(SELECT 1 FROM codes WHERE id=? AND suspended!=?)",
+            id,
+            next,
+          ),
+          db
+            .prepare("UPDATE codes SET suspended=? WHERE id=? AND origin=?")
+            .bind(next, id, u.origin),
+          audit,
+        ],
+      );
   } else expect(!action, "Unknown action.");
   const [total, tickets, reports, recent, revenue] = await db.batch([
     db

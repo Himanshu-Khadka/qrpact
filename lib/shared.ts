@@ -123,3 +123,34 @@ export const categories = [
   "Appeal a block",
   "Other",
 ];
+
+export type SignedRecord = { record: string; signature: string; key: string };
+export type HistoryEntry = SignedRecord & {
+  valid?: boolean;
+  actor?: {
+    ip: string;
+    browser: string;
+    country: string;
+    session: string;
+    email: string;
+  };
+};
+export type HistoryData = {
+  intact: boolean;
+  entries: HistoryEntry[];
+  summary: SignedRecord;
+  owner?: string;
+  link?: string;
+};
+export type ChangeRecord = {
+  at: string;
+  seq: number;
+  event: "created" | "changed" | "blocked" | "unblocked";
+  by: "owner" | "operator";
+  account: string;
+  code: string;
+  link: string;
+  from: string;
+  to: string;
+  previous: string;
+};

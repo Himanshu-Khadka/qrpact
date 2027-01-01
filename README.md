@@ -22,6 +22,7 @@ Open http://localhost:3000. This builds the static app and starts a private demo
 - Name a code, put it in a folder and download it. Visit the printed URL, edit its target, then revisit that same printed URL. Check My codes, scan totals and Export CSV.
 - Open Account for receipts, help, privacy requests and signing out everywhere. Archiving keeps printed links active and uses the same plan slot. Duplicating creates a draft for a new slot.
 - Sign in with **admin@example.com** in the demo and open My codes → Operations. This demo identity has no production privileges. Submit a fictitious request at /support/ to try the inbox. Replies use the operator's mail client.
+- Change a code's destination, open its history, save the signed record and check the file at /verify/. Wi-Fi, contact and the other fixed types are built in lib/content.ts and never reach the server.
 - The pages /privacy/, /terms/, /refunds/, /lifetime/, /acceptable-use/, /support/ and /status/ are built into the site. /api/health checks API and database availability.
 
 ## Start small

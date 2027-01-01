@@ -4,12 +4,20 @@ import {
   ArrowUpRight,
   ArrowRight,
   Expand,
-  Link2,
   RefreshCw,
   QrCode,
   Menu,
   X,
 } from "lucide-react";
+import { ContentFields, KindPicker } from "./content";
+import { History } from "./history";
+import {
+  editable,
+  encode,
+  summaries,
+  type Fields,
+  type Kind,
+} from "../lib/content";
 import { Design, DownloadBar, QR, Modal } from "./ui";
 import { How, Pricing, Trust } from "./info";
 import { Dashboard, Stats } from "./dashboard";
@@ -31,6 +39,7 @@ type Dialog =
   | "preview"
   | "download"
   | "stats"
+  | "history"
   | "edit"
   | "domain"
   | "report"
@@ -59,7 +68,8 @@ export default function Home() {
   });
   const [view, setView] = useState("generator");
   const [mobile, setMobile] = useState(false);
-  const [target, setTarget] = useState(""),
+  const [kind, setKind] = useState<Kind>("link"),
+    [inputs, setInputs] = useState<Partial<Record<Kind, Fields>>>({}),
     [dynamic, setDynamic] = useState(false),
     [custom, setCustom] = useState(true);
   const [color, setColor] = useState(colors[0]),
@@ -92,10 +102,28 @@ export default function Home() {
   const account = state.account;
   const full =
     account && account.plan > 0 && state.codes.length >= account.plan;
-  const url = normalize(target);
+  const fields = inputs[kind] || {};
+  let content = "",
+    problem = "";
+  try {
+    content = encode(kind, fields);
+  } catch (e) {
+    problem = (e as Error).message;
+  }
+  // Only links that can be edited later are kept through sign-in and checkout.
+  const target = kind === "link" ? fields.url || "" : dynamic ? content : "";
+  const setTarget = (url: string) => {
+    setKind("link");
+    setInputs({ link: { url } });
+  };
+  function chooseMode(next: boolean) {
+    setDynamic(next);
+    setError("");
+    if (next) setKind((k) => (editable.includes(k) ? k : "link"));
+  }
   const example = dynamic
     ? "https://example.com/r/sample"
-    : url || "https://example.com/";
+    : content || "https://example.com/";
   async function refresh() {
     const data = await api<State>("state");
     setState(data);
@@ -109,7 +137,7 @@ export default function Home() {
         history.replaceState(null, "", "/");
       }
       if (hash === "static") {
-        setDynamic(false);
+        chooseMode(false);
         window.scrollTo(0, 0);
       }
       if (hash === "generator" || hash === "ops") window.scrollTo(0, 0);
@@ -121,7 +149,7 @@ export default function Home() {
           document.getElementById(hash)?.scrollIntoView(),
         );
       if (hash === "dynamic") {
-        setDynamic(true);
+        chooseMode(true);
         window.scrollTo(0, 0);
       }
       if (hash === "dashboard") {
@@ -279,7 +307,7 @@ export default function Home() {
   }, []);
   function select(
     code: Code,
-    action: "stats" | "edit" | "download" | "duplicate" | "archive",
+    action: "stats" | "history" | "edit" | "download" | "duplicate" | "archive",
   ) {
     if (action === "duplicate") {
       setTarget(code.target);
@@ -326,8 +354,8 @@ export default function Home() {
       location.hash = "pricing";
       return;
     }
-    if (!url) {
-      setError("Enter a valid website URL first.");
+    if (problem) {
+      setError(problem);
       field.current?.focus();
       return;
     }
@@ -336,9 +364,16 @@ export default function Home() {
       return;
     }
     run(async () => {
-      if (!dynamic) {
-        const data = await api<{ target: string }>("static", { target: url });
+      if (!dynamic && kind === "link") {
+        const data = await api<{ target: string }>("static", {
+          target: content,
+        });
         await download(data.target, color, logo, f);
+      } else if (!dynamic) {
+        // A contact's website is the only other link, so it gets the same check.
+        if (kind === "contact" && fields.website?.trim())
+          await api("static", { target: fields.website });
+        await download(content, color, logo, f, kind);
       } else if (!account?.plan || full) {
         if (full && account?.plan === 100)
           throw Error(
@@ -347,7 +382,7 @@ export default function Home() {
         location.hash = "pricing";
       } else {
         const { id } = await api<{ id: string }>("create", {
-          target: url,
+          target: content,
           name,
           folder,
           color,
@@ -396,7 +431,10 @@ export default function Home() {
             </svg>
           </em>
         </h1>
-        <p>Free static codes. Pay once to change your link after printing.</p>
+        <p>
+          Free codes for links, Wi-Fi, contacts and more. Pay once to change a
+          link after printing.
+        </p>
       </div>
       <div className="builder">
         <section className="controls boxed" aria-label="QR code settings">
@@ -405,10 +443,7 @@ export default function Home() {
               <button
                 key={name}
                 aria-pressed={dynamic === !!i}
-                onClick={() => {
-                  setDynamic(!!i);
-                  setError("");
-                }}
+                onClick={() => chooseMode(!!i)}
               >
                 {i ? <RefreshCw /> : <QrCode />}
                 {name}
@@ -416,43 +451,25 @@ export default function Home() {
               </button>
             ))}
           </div>
-          <div className="group">
-            <label className="label" htmlFor="target">
-              Destination URL
-            </label>
-            <div className="urlField">
-              <Link2 size={21} />
-              <input
-                id="target"
-                ref={field}
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://example.com"
-                value={target}
-                maxLength={1150}
-                onChange={(e) => {
-                  setTarget(e.target.value);
-                  setError("");
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") generate("PNG");
-                }}
-              />
-              {target && (
-                <button
-                  aria-label="Clear destination"
-                  onClick={() => setTarget("")}
-                >
-                  <X size={17} />
-                </button>
-              )}
-            </div>
-            <small>
-              {dynamic
-                ? "Change your link after printing and track scans."
-                : "Static codes link directly to your URL and can’t be edited."}
-            </small>
-          </div>
+          <KindPicker
+            kind={kind}
+            dynamic={dynamic}
+            pick={(k) => {
+              setKind(k);
+              setError("");
+            }}
+          />
+          <ContentFields
+            kind={kind}
+            dynamic={dynamic}
+            fields={fields}
+            field={field}
+            set={(name, value) => {
+              setInputs({ ...inputs, [kind]: { ...fields, [name]: value } });
+              setError("");
+            }}
+            submit={() => generate("PNG")}
+          />
           {dynamic && !!account?.plan && (
             <div className="pair">
               <label>
@@ -515,7 +532,12 @@ export default function Home() {
             </button>
           </div>
           <div className="tile">
-            <QR url={example} color={color} logo={logo} />
+            <QR
+              url={example}
+              color={color}
+              logo={logo}
+              label={kind === "link" ? example : summaries[kind]}
+            />
           </div>
           {dynamic && (
             <small>
@@ -526,7 +548,7 @@ export default function Home() {
                 : state.codes.length + " of " + account.plan + " codes used"}
             </small>
           )}
-          {!dynamic && state.domainScreening && (
+          {!dynamic && kind === "link" && state.domainScreening && (
             <small className="screeningNote">
               Cloudflare checks the domain only. Test the full link before
               printing.
@@ -562,6 +584,7 @@ export default function Home() {
     preview: "QR preview",
     download: "Your editable QR",
     stats: "Scan counts",
+    history: "Link history",
     edit: "Edit code",
     domain: "Custom subdomain",
   };
@@ -844,13 +867,20 @@ export default function Home() {
           )}
           {dialog === "preview" && (
             <>
-              <QR url={example} color={color} logo={logo} />
+              <QR
+                url={example}
+                color={color}
+                logo={logo}
+                label={kind === "link" ? example : summaries[kind]}
+              />
               <p>
-                {!url
-                  ? "Example code. Enter your URL to update the preview."
+                {problem
+                  ? "Example code. Fill in the details to update the preview."
                   : dynamic
                     ? "Design sample only. Create your editable code before printing."
-                    : url}
+                    : kind === "link"
+                      ? content
+                      : summaries[kind]}
               </p>
             </>
           )}
@@ -877,6 +907,7 @@ export default function Home() {
             </>
           )}
           {dialog === "stats" && <Stats scans={scans} />}
+          {dialog === "history" && current && <History code={current} />}
           {dialog === "edit" && current && (
             <form
               onSubmit={(e) => {
@@ -890,7 +921,8 @@ export default function Home() {
             >
               <p>
                 The printed link stays the same. Scans will go to the updated
-                address.
+                address. We keep a signed record of each address and the time it
+                changed.
               </p>
               <label>
                 Destination URL

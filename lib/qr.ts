@@ -11,7 +11,10 @@ function geometry(text: string, color: string, logo: string) {
     (logo && !/^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(logo))
   )
     throw Error("Invalid design.");
-  const { modules: m } = QRCode.create(text, { errorCorrectionLevel: "H" });
+  // Long contact cards without a logo use fewer, larger dots so they scan easily.
+  const { modules: m } = QRCode.create(text, {
+    errorCorrectionLevel: logo || text.length < 120 ? "H" : "M",
+  });
   const n = m.size,
     size = n + 8;
   const finder = (x: number, y: number) =>
@@ -92,11 +95,12 @@ export async function download(
   color: string,
   logo: string,
   format: Format,
+  label = new URL(text).hostname,
 ) {
   if (!darkEnough(color))
     throw Error("Choose a darker color for reliable scanning.");
   const { svg, n, size, path, s, p } = geometry(text, color, logo);
-  const filename = "qrpact-" + new URL(text).hostname;
+  const filename = "qrpact-" + label;
   if (format === "SVG")
     return save(new Blob([svg], { type: "image/svg+xml" }), filename + ".svg");
   if (format === "PDF") {

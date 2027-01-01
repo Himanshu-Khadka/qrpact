@@ -13,7 +13,11 @@ export const policies: Record<
       ],
       [
         "Creating and managing codes",
-        "For a free download, QRpact validates the destination and checks it as described below. We do not save it as a code in our database. The static design and logo are rendered in your browser. For editable codes we store your email, printed URL, destination, design, optional name and folder, timestamps, safety status, scan totals and any custom hostname and verification details. Avoid putting secrets, personal records or access tokens in links or designs. Anyone with a printed code can discover its destination.",
+        "For a free download, QRpact validates the destination and checks it as described below. We do not save it as a code in our database. The static design and logo are rendered in your browser. Wi-Fi, contact, phone, message, email, location, event and text codes are made entirely in your browser, and we never receive what you type into them. The one exception is a website address on a contact card, which gets the same safety check as a link. For editable codes we store your email, printed URL, destination, design, optional name and folder, timestamps, safety status, scan totals and any custom hostname and verification details. Avoid putting secrets, personal records or access tokens in links or designs. Anyone with a printed code can discover its destination.",
+      ],
+      [
+        "History of link changes",
+        "When you create an editable code or change its destination, we save a signed entry with the time, your account ID, the code, and the old and new destination. An entry is also added if we block or unblock a code. We keep this to settle disputes about where a code pointed and to investigate abuse. Entries are designed so that they cannot be edited. Alongside each entry we store, in encrypted form, the email, IP address, country, browser details and sign-in session behind the change. Only the operator can open those details, to investigate a dispute, abuse or a security problem, and each time is logged. They are erased after about one year. You can see and save the history of your own codes in My codes. A saved file contains destinations and your account ID, but not your email or network details. Entries can be kept after a code or account is deleted where we need them for a dispute, security or a legal obligation.",
       ],
       [
         "Accounts, payments and support",
@@ -68,7 +72,7 @@ export const policies: Record<
       ],
       [
         "Your links and artwork",
-        "You keep the rights to your designs and content. You grant us the limited permission to store, process, reproduce and display them to run the service. You must have permission to use them and to direct people to the destination. QRpact retains its rights in the software and branding. You can use downloaded codes commercially. Test the exact exported artwork and destination on real devices before printing or distributing it.",
+        "We keep a signed history of each editable code’s destinations, as the Privacy Policy describes, and may rely on it when a change is disputed. You are responsible for changes made through your account, so tell us promptly if you think someone else has used it. You keep the rights to your designs and content. You grant us the limited permission to store, process, reproduce and display them to run the service. You must have permission to use them and to direct people to the destination. QRpact retains its rights in the software and branding. You can use downloaded codes commercially. Test the exact exported artwork and destination on real devices before printing or distributing it.",
       ],
       [
         "Service changes and enforcement",

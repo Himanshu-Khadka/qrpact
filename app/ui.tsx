@@ -6,17 +6,19 @@ export function QR({
   url,
   color,
   logo,
+  label = url,
 }: {
   url: string;
   color: string;
   logo: string;
+  label?: string;
 }) {
   const svg = useMemo(() => draw(url, color, logo), [url, color, logo]);
   return (
     <div
       className="qr"
       role="img"
-      aria-label={"QR code for " + url}
+      aria-label={"QR code for " + label}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

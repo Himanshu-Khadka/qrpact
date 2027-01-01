@@ -33,14 +33,14 @@ export function Pricing({
               {i !== 0 && " once"}
               {[
                 [
-                  "Direct links, fixed after printing",
+                  "Links, Wi-Fi, contacts and 7 more",
                   "Custom colors and logo",
                   "PNG, SVG and PDF",
                 ],
                 [
                   "10 editable codes",
                   "Daily and country scan counts",
-                  "Export all links and targets",
+                  "Signed history of link changes",
                 ],
                 [
                   "100 editable codes",
@@ -116,12 +116,16 @@ export function How() {
           <article key={i}>
             <Icon />
             <h3>
-              {["Choose a link", "Make it yours", "Download and print"][i]}
+              {
+                ["Choose what it does", "Make it yours", "Download and print"][
+                  i
+                ]
+              }
             </h3>
             <p>
               {
                 [
-                  "Static codes contain your URL. Dynamic codes use a short link so you can change the destination after printing.",
+                  "Open a website, join Wi-Fi, save a contact and more. Static codes hold the details themselves. Dynamic codes use a short link you can change after printing.",
                   "Set a color and add your logo. We keep a clear border around your code so cameras can read it.",
                   "Choose PNG, SVG or PDF. Test the code with a phone before printing. For dynamic codes, track scans in My codes.",
                 ][i]
@@ -130,6 +134,26 @@ export function How() {
           </article>
         ))}
       </div>
+      <details>
+        <summary>Which codes can I change after printing?</summary>
+        <p>
+          Websites, WhatsApp chats and locations, because those are web links.
+          For a menu, form, file, review page or social profile, use its web
+          address. Wi-Fi, contact, call, SMS, email, event and text codes hold
+          their details in the picture, so they work without QRpact and can’t be
+          changed.
+        </p>
+      </details>
+      <details>
+        <summary>Can someone deny changing a link?</summary>
+        <p>
+          Each time an editable code’s address changes, we save the old address,
+          the new one, the time and the account that did it. The entry is
+          signed, so nobody can edit it later without it showing. Owners can
+          save the record from My codes, and anyone can{" "}
+          <a href="/verify/">check that file</a>.
+        </p>
+      </details>
       <details>
         <summary>What does lifetime mean?</summary>
         <p>
@@ -153,12 +177,14 @@ export function How() {
         <p>
           Dynamic scans are counted by UTC day and approximate country. We don’t
           store scanner IP addresses, cookies or device information in
-          analytics. During the free launch, Cloudflare can check the domain of
-          a static link for malware and phishing. When Google Web Risk is
-          enabled, it checks the full destination URL. Editable codes require
-          Google Web Risk. Static destinations aren’t saved, so we can’t recheck
-          them after download. Free downloads are limited to 25 per network per
-          UTC day.
+          analytics. When an owner changes a link, we keep the time and
+          encrypted network details of that change. During the free launch,
+          Cloudflare can check the domain of a static link for malware and
+          phishing. When Google Web Risk is enabled, it checks the full
+          destination URL. Editable codes require Google Web Risk. Static
+          destinations aren’t saved, so we can’t recheck them after download.
+          Wi-Fi passwords, contacts and messages never leave your browser. Free
+          downloads are limited to 25 per network per UTC day.
         </p>
       </details>
     </section>

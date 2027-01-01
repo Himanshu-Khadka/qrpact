@@ -42,3 +42,17 @@ For abuse spikes, rate-limit only affected dashboard API paths. Do not place an 
 - Test imports into a fresh, isolated D1 database with no external traffic. Verify sampled printed paths, account counts and custom hostnames. Before a production restoration, preserve the current state and evaluate changes since the snapshot. Ensure every previously linked account retains its Clerk ID before restoring traffic. Invalidate restored legacy sessions and challenges and reapply any privacy deletions, security blocks and payment updates.
 - During an outage, check domain renewal, DNS, TLS, Worker routes, quota errors, the D1 binding and the last deployment. Keep the original hostname and /r/ path intact. Roll back a bad release before changing data. Use a real device and a HEAD request to confirm recovery.
 - If the service must close, notify customers as early as practical. Pro users must already have printed links on their own hostname. Their CSV contains every printed URL and destination. The recovery server snapshot includes active custom paths only. Run it on a Node host behind TLS, preserve the Host header, check representative paths, then move DNS. The snapshot does not perform ongoing safety checks or analytics. QRpact-hosted URLs require the original domain to remain in service.
+
+## Link history and disputes
+
+Creating a code, changing its destination, and a manual block or unblock each add one entry to the `changes` table. The entry and the change are written in one D1 transaction. The tables are created on first use, so there is no migration to run.
+
+- **Signed.** Each entry has an Ed25519 signature. The private key is random, stored in `change_keys` and encrypted under SERVICE_KEY, so editing the database cannot produce a valid entry. Public keys are at /api/keys.
+- **Chained.** Each entry holds the hash of the account's previous entry. Triggers refuse updates and deletes.
+- **Encrypted details.** The email, IP address, country, browser and session behind a change are encrypted. They are erased after 365 days by the daily job. The signed entry stays.
+
+To settle a dispute, sign in as the operator, open Operations, paste the printed link under Link moderation and press **Link history**. Each look is added to `audit`. Press **Save signed record** for a file that anyone can check at /verify/. The file leaves out the owner's email and the encrypted details. Share those only when the law requires it.
+
+The history shows which account made a change, not which person was using it. Compare the session with the sign-in activity in Clerk. Codes made before the history started have no entry until their next change, and that entry includes the address it replaced. The history cannot prove anything against whoever controls both SERVICE_KEY and the Worker, so keep saved records outside the system for serious cases.
+
+**Do not change SERVICE_KEY.** Old entries would still verify and new ones would use a new key, but the encrypted details of old entries could no longer be opened. Back up SERVICE_KEY in a password manager. When deleting an account, decide first whether its entries are needed for a dispute. Removing them requires dropping the `changes_keep` trigger and creating it again afterwards.
