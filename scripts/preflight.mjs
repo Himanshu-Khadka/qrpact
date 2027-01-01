@@ -36,6 +36,7 @@ for (const page of [
   "support",
   "status",
   "verify",
+  "wifi",
 ]) {
   const file = "out/" + page + "/index.html";
   if (!existsSync(file)) problems.push("Run npm run build to generate " + file);

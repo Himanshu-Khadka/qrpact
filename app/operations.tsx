@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { HistoryData, Ops, Order, State } from "../lib/shared";
+import { People } from "./people";
 import { Entries, HistoryStatus, saveHistory } from "./history";
 import { RefreshCw } from "lucide-react";
 const date = (value: number | null) =>
@@ -53,6 +54,11 @@ export function AccountPanel({
   return (
     <div className="accountPanel">
       <p>{state.account?.email}</p>
+      {state.account?.id && (
+        <p>
+          Account ID <code>{state.account.id}</code>
+        </p>
+      )}
       <h3>Purchases</h3>
       <Orders orders={state.orders || []} />
       <a href="/support/?topic=Billing%20or%20refund">Payment help or refund</a>
@@ -122,7 +128,7 @@ export function Operations({ demo }: { demo: boolean }) {
   return (
     <div className="dashboard ops">
       <div className="row wrap">
-        <h1>Operations</h1>
+        <h1>Admin panel</h1>
         <button className="btn" onClick={() => load()} disabled={busy}>
           <RefreshCw />
           Refresh
@@ -164,6 +170,7 @@ export function Operations({ demo }: { demo: boolean }) {
               codes ({data.totals.overdue})
             </p>
           )}
+          <People />
           <div className="row wrap">
             <h2>Inbox</h2>
             <button className="btn" onClick={() => setClosed(!closed)}>
@@ -267,6 +274,19 @@ export function Operations({ demo }: { demo: boolean }) {
               </button>
             </article>
           )}
+          <h2>Access log</h2>
+          <p>
+            Who opened or changed what in this panel. Only the newest 25 show
+            here.
+          </p>
+          <div className="access">
+            {data.access.map((x) => (
+              <p key={x.id}>
+                <small>{date(x.created)}</small> <b>{x.event}</b> {x.item}{" "}
+                <small>by {x.actor}</small>
+              </p>
+            ))}
+          </div>
           <h2>Recent orders</h2>
           {data.recent.map((o) => (
             <article key={o.id} className="case">

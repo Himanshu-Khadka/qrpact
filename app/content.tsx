@@ -223,9 +223,11 @@ export function ContentFields({
 }) {
   const hint = (
     <small>
-      {dynamic
-        ? "Change your link after printing and track scans."
-        : hints[kind]}
+      {!dynamic
+        ? hints[kind]
+        : kind === "wifi"
+          ? "Opens a page with the current password to copy, so guests need mobile data. Anyone with the code can see it. Use Static QR for one-tap joining."
+          : "Change your link after printing and track scans."}
     </small>
   );
   const enter = (e: React.KeyboardEvent) => {

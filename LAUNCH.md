@@ -55,13 +55,13 @@ npx wrangler secret put SERVICE_KEY --config wrangler.live.json
 | WEB_RISK_KEY | A Google Cloud API key restricted to Web Risk Lookup. Enable the API, monitor usage and set budget alerts |
 | CLERK_PUBLISHABLE_KEY | Production publishable key from the Clerk Dashboard |
 | CLERK_SECRET_KEY | Matching production secret for the Worker only |
-| CLERK_ADMIN_USER_ID | Your Clerk user ID for Operations. Protect your account with MFA |
+| CLERK_ADMIN_USER_ID | Your Clerk user ID for the admin panel. Protect your account with MFA |
 | RESEND_KEY, EMAIL_FROM | Optional for operator summaries only. A Resend sending key and an address on a verified sending domain. Complete SPF, DKIM and DMARC setup |
 | ALERT_EMAIL | Optional operator address for hourly summaries when there are new reports, requests or overdue checks |
 
 Test /api/health on your own domain. It must return JSON containing ok true and demo false. An HTML response usually means Pages is handling the API. Check the /api/* Worker route, proxied DNS, TLS, the exact dashboard origin and D1 binding. Do not cache /api/* or /r/*. Never use the demo command for public hosting.
 
-Try a real email sign-in, a safe static download, a support ticket, an abuse report and an admin reply. Verify that a different account cannot open Operations. Read the static URL safety disclosure before collecting customer links. Confirm that the status page and contact address work on mobile.
+Try a real email sign-in, a safe static download, a support ticket, an abuse report and an admin reply. Verify that a different account cannot open the admin panel. Read the static URL safety disclosure before collecting customer links. Confirm that the status page and contact address work on mobile.
 
 ## 3. Sell Starter after provider approval
 

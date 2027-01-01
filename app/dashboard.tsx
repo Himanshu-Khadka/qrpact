@@ -122,7 +122,7 @@ export function Dashboard({
         <div className="actions wrap">
           {state.admin && (
             <a href="#ops" className="textBtn">
-              Operations
+              Admin panel
             </a>
           )}
           <button className="textBtn" onClick={account}>
@@ -266,7 +266,7 @@ export function Dashboard({
               {(c.unsafe === 1 || c.suspended === 1) && (
                 <strong className="error">Blocked · </strong>
               )}
-              {c.target}
+              {c.wifi ? "Wi-Fi details you can change" : c.target}
             </p>
           </div>
           <div className="actions">

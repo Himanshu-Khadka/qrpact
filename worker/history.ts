@@ -14,6 +14,7 @@ import type { HistoryEntry, SignedRecord } from "../lib/shared";
 //
 // The tables are created on first use, so a deployment needs no manual SQL.
 const schema = [
+  "CREATE TABLE IF NOT EXISTS wifi(code TEXT PRIMARY KEY, sealed TEXT NOT NULL)",
   `CREATE TABLE IF NOT EXISTS change_keys(
     id TEXT PRIMARY KEY, public TEXT NOT NULL, secret TEXT NOT NULL,
     seal TEXT NOT NULL, created INTEGER NOT NULL)`,
@@ -35,13 +36,13 @@ const schema = [
     BEGIN SELECT RAISE(ABORT,'changes are append-only'); END`,
 ];
 const ready = new WeakSet<Env["DB"]>();
-async function prepareTables(e: Env) {
+export async function prepareTables(e: Env) {
   if (ready.has(e.DB)) return;
   const made = await e.DB.prepare(
-    "SELECT 1 FROM sqlite_master WHERE name='changes_fixed'",
-  ).first();
+    "SELECT count(*) n FROM sqlite_master WHERE name IN ('wifi','changes_fixed')",
+  ).first<{ n: number }>();
   // The last statement is only reached once all the others exist.
-  if (!made) for (const sql of schema) await e.DB.prepare(sql).run();
+  if (made?.n !== 2) for (const sql of schema) await e.DB.prepare(sql).run();
   ready.add(e.DB);
 }
 
@@ -154,6 +155,10 @@ async function keys(e: Env): Promise<Keys> {
   cache.set(e.DB, { service, keys: made });
   return made;
 }
+export const sealBox = async (e: Env, text: string, context: string) =>
+  encrypt((await keys(e)).seal, enc.encode(text), context);
+export const openBox = async (e: Env, box: string, context: string) =>
+  new TextDecoder().decode(await decrypt((await keys(e)).seal, box, context));
 const sign = async (k: Keys, text: string) =>
   b64(await crypto.subtle.sign("Ed25519", k.sign, enc.encode(text)));
 

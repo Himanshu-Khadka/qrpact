@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { ContentFields, KindPicker } from "./content";
+import { Agreement, VisitorNotice } from "./consent";
 import { History } from "./history";
 import {
   editable,
@@ -30,6 +31,7 @@ import {
   type Scan,
   type State,
   type Code,
+  type WifiDetails,
 } from "../lib/shared";
 type Dialog =
   | "account"
@@ -43,7 +45,8 @@ type Dialog =
   | "edit"
   | "domain"
   | "report"
-  | "reported";
+  | "reported"
+  | "policies";
 type DNS = {
   proof?: string;
   record?: string;
@@ -83,6 +86,7 @@ export default function Home() {
   const [plan, setPlan] = useState(0),
     [current, setCurrent] = useState<Code>(),
     [edit, setEdit] = useState(""),
+    [network, setNetwork] = useState<Fields>({}),
     [scans, setScans] = useState<Scan[]>([]);
   const [host, setHost] = useState(""),
     [dns, setDns] = useState<DNS>();
@@ -97,7 +101,8 @@ export default function Home() {
     color: colors[0],
     logo: "",
   });
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(false),
+    [later, setLater] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const account = state.account;
   const full =
@@ -110,8 +115,10 @@ export default function Home() {
   } catch (e) {
     problem = (e as Error).message;
   }
-  // Only links that can be edited later are kept through sign-in and checkout.
-  const target = kind === "link" ? fields.url || "" : dynamic ? content : "";
+  // Only codes that can be edited later are kept through sign-in and checkout.
+  const started = kind === "link" ? !!fields.url : dynamic && !problem;
+  const unfinished = () =>
+    JSON.stringify({ kind, fields, color, logo, name, folder, dynamic });
   const setTarget = (url: string) => {
     setKind("link");
     setInputs({ link: { url } });
@@ -214,13 +221,19 @@ export default function Home() {
       clearTimeout(timer);
     };
   }, [authReady]);
+  // Ask once per policy version. Checkout records the same agreement.
+  const agreed = account?.accepted === site.policyDate;
+  useEffect(() => {
+    if (account && !agreed && !later && !dialog) modal("policies");
+  }, [account, agreed, later, dialog]);
   function modal(d: Dialog | null) {
     setError("");
     setDialog(d);
-    if (d === "checkout") setAccepted(false);
+    if (d === "checkout" || d === "policies") setAccepted(false);
   }
   function close() {
     if (!busy) {
+      if (dialog === "policies") setLater(true);
       modal(null);
       setPlan(0);
     }
@@ -243,12 +256,8 @@ export default function Home() {
       return;
     }
     sessionStorage.setItem("authPlan", String(wanted));
-    sessionStorage.setItem("authDraft", target && dynamic ? "yes" : "no");
-    if (target)
-      sessionStorage.setItem(
-        "draft",
-        JSON.stringify({ target, color, logo, name, folder, dynamic }),
-      );
+    sessionStorage.setItem("authDraft", started && dynamic ? "yes" : "no");
+    if (started) sessionStorage.setItem("draft", unfinished());
     location.assign("/sign-in/");
   }
   function signin() {
@@ -267,7 +276,7 @@ export default function Home() {
       if (plan && plan > (data.account?.plan || 0)) modal("checkout");
       else {
         modal(null);
-        if (!dynamic || !target) location.hash = "dashboard";
+        if (!dynamic || !started) location.hash = "dashboard";
       }
     });
   }
@@ -279,29 +288,27 @@ export default function Home() {
       });
       if (data.url) {
         localStorage.setItem("plan", String(plan));
-        if (target) sessionStorage.setItem("resume", "yes");
-        sessionStorage.setItem(
-          "draft",
-          JSON.stringify({ target, color, logo, name, folder }),
-        );
+        if (started) sessionStorage.setItem("resume", "yes");
+        sessionStorage.setItem("draft", unfinished());
         location.assign(data.url);
         return;
       }
       await refresh();
       modal(null);
-      location.hash = target ? "dynamic" : "dashboard";
+      location.hash = started ? "dynamic" : "dashboard";
     });
   }
   useEffect(() => {
     const draft = sessionStorage.getItem("draft");
     if (draft) {
       const d = JSON.parse(draft);
-      setTarget(d.target);
+      setKind(d.kind || "link");
+      setInputs({ [d.kind || "link"]: d.fields || {} });
       setName(d.name || "");
       setFolder(d.folder || "");
       setColor(d.color);
       setLogo(d.logo);
-      setDynamic(d.dynamic ?? true);
+      setDynamic(!!d.dynamic);
       sessionStorage.removeItem("draft");
     }
   }, []);
@@ -310,7 +317,13 @@ export default function Home() {
     action: "stats" | "history" | "edit" | "download" | "duplicate" | "archive",
   ) {
     if (action === "duplicate") {
-      setTarget(code.target);
+      if (code.wifi)
+        run(async () => {
+          const wifi = await api<WifiDetails>("wifi", { id: code.id });
+          setKind("wifi");
+          setInputs({ wifi });
+        });
+      else setTarget(code.target);
       setColor(code.color);
       setLogo(code.logo);
       setName(((code.name || "Code") + " copy").slice(0, 80));
@@ -335,11 +348,20 @@ export default function Home() {
     });
     setCurrent(code);
     setEdit(code.target);
+    setNetwork({});
     if (action === "stats")
       run(async () => {
         setScans(await api<Scan[]>("stats", { id: code.id }));
         await refresh();
         modal("stats");
+      });
+    else if (action === "edit" && code.wifi)
+      run(async () => {
+        // If the details can't be read, the owner can still enter new ones.
+        setNetwork(
+          await api<WifiDetails>("wifi", { id: code.id }).catch(() => ({})),
+        );
+        modal("edit");
       });
     else modal(action);
   }
@@ -380,10 +402,12 @@ export default function Home() {
             "All 100 codes are in use. Edit an existing code in My codes.",
           );
         location.hash = "pricing";
+      } else if (!agreed) {
+        modal("policies");
       } else {
         const { id } = await api<{ id: string }>("create", {
-          target: content,
-          name,
+          ...(kind === "wifi" ? { kind, wifi: fields } : { target: content }),
+          name: name || (kind === "wifi" ? fields.ssid.slice(0, 80) : ""),
           folder,
           color,
           logo,
@@ -399,6 +423,15 @@ export default function Home() {
       }
     });
   }
+  const recorded = (
+    <>
+      We record each change with the time and your account, and keep your email,
+      IP address and browser encrypted for a year to settle disputes.{" "}
+      <a href="/privacy/" target="_blank">
+        Privacy policy
+      </a>
+    </>
+  );
   const errorBox = error && (
     <div role="alert" className="error">
       {error}
@@ -548,6 +581,7 @@ export default function Home() {
                 : state.codes.length + " of " + account.plan + " codes used"}
             </small>
           )}
+          {dynamic && !!account?.plan && <small>{recorded}</small>}
           {!dynamic && kind === "link" && state.domainScreening && (
             <small className="screeningNote">
               Cloudflare checks the domain only. Test the full link before
@@ -579,6 +613,7 @@ export default function Home() {
     signin: "Sign in",
     verify: "Check your email",
     checkout: plan === 10 ? "Starter plan" : "Pro plan",
+    policies: "Terms and privacy",
     report: "Report a link",
     reported: "Report received",
     preview: "QR preview",
@@ -711,6 +746,7 @@ export default function Home() {
         )}
       </main>
       <Footer report={() => modal("report")} />
+      {!account && !dialog && <VisitorNotice />}
       {dialog && (
         <Modal title={titles[dialog]} close={close}>
           {dialog === "account" && (
@@ -844,6 +880,10 @@ export default function Home() {
                   and{" "}
                   <a href="/refunds/" target="_blank">
                     refund policy
+                  </a>
+                  , have read the{" "}
+                  <a href="/privacy/" target="_blank">
+                    privacy policy
                   </a>{" "}
                   and request access after payment.
                 </span>
@@ -906,32 +946,65 @@ export default function Home() {
               />
             </>
           )}
+          {dialog === "policies" && (
+            <Agreement
+              accepted={accepted}
+              setAccepted={setAccepted}
+              busy={busy}
+              agree={() =>
+                run(async () => {
+                  await api("accept", { accept: site.policyDate });
+                  await refresh();
+                  modal(null);
+                })
+              }
+            />
+          )}
           {dialog === "stats" && <Stats scans={scans} />}
           {dialog === "history" && current && <History code={current} />}
           {dialog === "edit" && current && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!agreed) return modal("policies");
                 run(async () => {
-                  await api("edit", { id: current.id, target: edit, ...draft });
+                  await api("edit", {
+                    id: current.id,
+                    ...(current.wifi ? { wifi: network } : { target: edit }),
+                    ...draft,
+                  });
                   await refresh();
                   modal(null);
                 });
               }}
             >
               <p>
-                The printed link stays the same. Scans will go to the updated
-                address. We keep a signed record of each address and the time it
-                changed.
+                The printed code stays the same. Scans will{" "}
+                {current.wifi
+                  ? "show the updated details."
+                  : "go to the updated address."}
               </p>
-              <label>
-                Destination URL
-                <input
-                  required
-                  value={edit}
-                  onChange={(e) => setEdit(e.target.value)}
+              {current.wifi ? (
+                <ContentFields
+                  kind="wifi"
+                  dynamic
+                  fields={network}
+                  field={field}
+                  set={(name, value) =>
+                    setNetwork({ ...network, [name]: value })
+                  }
+                  submit={() => {}}
                 />
-              </label>
+              ) : (
+                <label>
+                  Destination URL
+                  <input
+                    required
+                    value={edit}
+                    onChange={(e) => setEdit(e.target.value)}
+                  />
+                </label>
+              )}
               <div className="pair">
                 <label>
                   Code name
@@ -971,6 +1044,7 @@ export default function Home() {
                 />
                 <small>Design changes apply to future downloads.</small>
               </details>
+              <small>{recorded}</small>
               <button className="btn dark" disabled={busy}>
                 Save changes
               </button>

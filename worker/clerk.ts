@@ -18,7 +18,7 @@ export function publicKey(e: Env) {
 export async function linkAccount(e: Env, id: string, email: string) {
   const lookup = () =>
     e.DB.prepare(
-      "SELECT email,plan,domain,domain_id,verified FROM accounts WHERE clerk_id=?",
+      "SELECT email,plan,domain,domain_id,verified,accepted,accepted_at FROM accounts WHERE clerk_id=?",
     )
       .bind(id)
       .first<Account>();

@@ -16,7 +16,7 @@ The existing GitHub deployment serves the static Next.js export and the API thro
 | SERVICE_KEY | Required before sales or customer DNS proofs. During the free launch QRpact can instead create a random daily salt in D1 for rate limits. |
 | WEB_RISK_KEY | Add this to enable full URL checks. The free launch uses Cloudflare domain filtering for static codes until it is set. Editable links always require Web Risk. |
 
-Never put a secret key in GitHub or Next.js build variables. Resend is optional. To receive hourly operational summaries supply ALERT_EMAIL, RESEND_KEY and EMAIL_FROM together. The Operations inbox works without them.
+Never put a secret key in GitHub or Next.js build variables. Resend is optional. To receive hourly operational summaries supply ALERT_EMAIL, RESEND_KEY and EMAIL_FROM together. The admin panel works without them.
 
 ## 2. Upgrade D1, then release
 
@@ -37,7 +37,7 @@ Merge the branch and wait for Cloudflare to finish building and deploying. Old Q
 
 - Open [health](https://qrpact.khadkahimanshu.com.np/api/health) and verify ok is true and demo is false. [Auth config](https://qrpact.khadkahimanshu.com.np/api/auth) should show a public key. A null key means sign-in is disabled. Check that clerkSchema is true in the health response before testing accounts. Test keys are accepted only for localhost.
 - Open [sign-up](https://qrpact.khadkahimanshu.com.np/sign-up/), verify an email and open My codes. Sign out and sign back in at [sign-in](https://qrpact.khadkahimanshu.com.np/sign-in/). Check existing plans and printed links. Test Google separately if enabled.
-- Copy your own production user ID beginning with user_ from Clerk → Users. Add it to the Worker as the secret **CLERK_ADMIN_USER_ID**, deploy the setting and refresh. Enable MFA for that owner. Confirm only this account can open Operations. ADMIN_EMAIL has no production privileges.
+- Copy your own production user ID beginning with user_ from the Account window or Clerk → Users. Add it to the Worker as the secret **CLERK_ADMIN_USER_ID**, deploy the setting and refresh. Enable MFA for that owner. Confirm only this account can open the admin panel. ADMIN_EMAIL has no production privileges.
 - Try Account → Sign out everywhere on two devices. Test an anonymous static download in a private window. Scan an existing printed code without signing in. Check [LAUNCH.md](LAUNCH.md) before enabling sales.
 
 ## Optional local Clerk test

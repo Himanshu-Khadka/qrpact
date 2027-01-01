@@ -1,6 +1,8 @@
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const site = JSON.parse(readFileSync("site.json", "utf8"));
 const base = process.env.TEST_URL || "http://localhost:3000";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
@@ -28,6 +30,17 @@ const login = async (email) => {
   await click("Continue");
   await page.getByText(/Use demo code/).click();
   await click("Verify and sign in");
+  // An account that already agreed isn't asked again.
+  await btn("Account").waitFor();
+  const agreed = (await (await page.request.get(base + "/api/state")).json())
+    .account.accepted;
+  if (agreed === site.policyDate) return;
+  await text("Terms and privacy");
+  assert.ok(await btn("Agree and continue").isDisabled());
+  await capture("agreement");
+  await page.getByRole("dialog").getByRole("checkbox").check();
+  await click("Agree and continue");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await btn("Account").waitFor();
 };
 mkdirSync("test-results", { recursive: true });
@@ -59,8 +72,16 @@ try {
   await text("Request received");
   await page.goto(base);
   await page.waitForLoadState("networkidle");
+  await text("Got it");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await capture("notice-mobile");
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await click("Got it");
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await btn("Got it").count(), 0);
   await login("admin@example.com");
-  await page.getByText("Operations", { exact: true }).click();
+  await page.getByText("Admin panel", { exact: true }).click();
   await text(msg);
   await capture("ops");
   await page
@@ -71,7 +92,8 @@ try {
   await text("Change saved.");
   await page.getByText("My codes", { exact: true }).first().click();
   await click("Sign out");
-  await login("customer-" + Date.now() + "@example.com");
+  const customer = "customer-" + Date.now() + "@example.com";
+  await login(customer);
   await page.getByText("View plans").first().click();
   await click("Get Starter");
   assert.ok(await btn("Simulate purchase").isDisabled());
@@ -108,6 +130,39 @@ try {
   await page.getByRole("checkbox").check();
   await click("Simulate purchase");
   await text("Create editable QR");
+  // The admin looks up that customer and saves a case file.
+  await page.getByText("My codes", { exact: true }).first().click();
+  await click("Sign out");
+  await login("admin@example.com");
+  await page.getByText("Admin panel", { exact: true }).click();
+  await input("Find a person or code").fill(customer);
+  await click("Search");
+  await click(customer);
+  await click("Show full history");
+  await page
+    .locator(".people .history")
+    .getByText("Created", { exact: true })
+    .waitFor();
+  await page.getByRole("checkbox", { name: "Lunch specials" }).check();
+  await input("Case or warrant number, or the reason").fill("TEST 27-1");
+  await capture("people-mobile");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator(".people").screenshot({ path: "test-results/people.png" });
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    click("Save case file (1 code)"),
+  ]);
+  assert.equal(file.suggestedFilename(), "qrpact-case-TEST-27-1.html");
+  await file.saveAs("test-results/case.html");
+  const saved = await browser.newPage({
+    viewport: { width: 900, height: 1200 },
+  });
+  await saved.goto("file://" + process.cwd() + "/test-results/case.html");
+  await saved.getByText(customer).first().waitFor();
+  await saved.screenshot({ path: "test-results/case.png", fullPage: true });
+  await saved.close();
+  await page.reload();
+  await page.getByText("saved case file: TEST 27-1").first().waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Policies, support, operator access, dashboard, archives, search, duplication, upgrade and mobile widths passed.",

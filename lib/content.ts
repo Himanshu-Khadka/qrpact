@@ -1,7 +1,8 @@
 import { normalize } from "./shared";
 
-// Everything here runs in the browser. Only website links are sent for a
-// safety check. Wi-Fi passwords, contacts and messages never leave the device.
+// Free codes are made in the browser. Only website links are sent for a safety
+// check, so Wi-Fi passwords, contacts and messages never leave the device.
+// The Worker also uses encode() to validate changeable Wi-Fi codes.
 export type Kind =
   | "link"
   | "wifi"
@@ -14,8 +15,9 @@ export type Kind =
   | "event"
   | "text";
 export type Fields = Record<string, string>;
-// These become ordinary web links, so a printed code can be changed later.
-export const editable: Kind[] = ["link", "whatsapp", "location"];
+// Printed codes of these kinds can be changed later. Three are ordinary web
+// links. Wi-Fi opens a QRpact page that shows the current details.
+export const editable: Kind[] = ["link", "wifi", "whatsapp", "location"];
 
 const encoder = new TextEncoder();
 const bytes = (s: string) => encoder.encode(s).length;

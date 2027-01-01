@@ -8,6 +8,16 @@ import {
   publicKeys,
   type Change,
 } from "./history";
+import {
+  describe,
+  neverDue,
+  openDetails,
+  readDetails,
+  sealDetails,
+  showWifi,
+  storedDetails,
+  wifiPage,
+} from "./wifi";
 import { blockedDomain, domainScreening, quotaSeed } from "./static";
 import site from "../site.json";
 import production from "./production.json";
@@ -24,7 +34,7 @@ import {
   webhook,
   type Env,
 } from "./services";
-import { darkEnough, normalize, type Account } from "../lib/shared";
+import { darkEnough, normalize, type Account, type Code } from "../lib/shared";
 import type {
   ExecutionContext,
   ScheduledController,
@@ -106,6 +116,12 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
   }
   if (action === "auth" && req.method === "GET")
     return json({ demo, publishableKey: demo ? null : publicKey(e) });
+  if (action === "wifi" && req.method === "GET")
+    return json(
+      await showWifi(e, new URL(req.url).searchParams.get("c") || ""),
+      200,
+      { "X-Robots-Tag": "noindex" },
+    );
   // The public half of each signing key, so records can be checked elsewhere.
   if (action === "keys" && req.method === "GET")
     return json({ algorithm: "Ed25519", keys: await publicKeys(e) });
@@ -226,7 +242,10 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
   }
   const check = async () => {
     const target = normalize(b.target);
-    expect(target, "Enter a valid public website URL.");
+    expect(
+      target && !target.startsWith(e.APP_ORIGIN + "/wifi/"),
+      "Enter a valid public website URL.",
+    );
     expect(
       !(action === "static" && !demo && domainScreening(e)
         ? await blockedDomain(target)
@@ -254,8 +273,8 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
           await stmt(
             "SELECT c.id,c.origin,c.target,c.color,c.logo,c.created,c.unsafe,c.suspended,c.archived,c.name,c.folder,coalesce((SELECT sum(hits) FROM scans WHERE code=c.id),0) hits FROM codes c WHERE owner=? ORDER BY created DESC,rowid DESC",
             a.email,
-          ).all()
-        ).results
+          ).all<Code>()
+        ).results.map((c) => ({ ...c, wifi: c.target === wifiPage(e, c.id) }))
       : [];
     const orders = a
       ? (
@@ -266,7 +285,11 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
         ).results
       : [];
     return json({
-      account: a && { ...a, email: identity?.email ?? a.email },
+      account: a && {
+        ...a,
+        email: identity?.email ?? a.email,
+        id: identity?.id ?? "",
+      },
       codes,
       demo,
       orders,
@@ -285,6 +308,19 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
   };
   if (action === "ops")
     return json(await operations(e, a.email, b, demo, identity?.id, actor));
+  if (action === "accept") {
+    expect(
+      b.accept === site.policyDate,
+      "Our policies changed. Refresh the page to read the current ones.",
+    );
+    await stmt(
+      "UPDATE accounts SET accepted=?,accepted_at=? WHERE email=?",
+      site.policyDate,
+      time(),
+      a.email,
+    ).run();
+    return json({ ok: true });
+  }
   if (action === "logoutall") {
     if (identity) {
       await identity.revokeAll();
@@ -342,6 +378,16 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       await history(e, { ...code, link: code.origin + "/r/" + code.id }),
     );
   }
+  if (action === "wifi") {
+    const code = await stmt(
+      "SELECT id FROM codes WHERE id=? AND owner=? AND target=?",
+      String(b.id),
+      a.email,
+      wifiPage(e, String(b.id)),
+    ).first<{ id: string }>();
+    expect(code, "QR code not found.", 404);
+    return json(await openDetails(e, code.id));
+  }
   expect(a.plan, "Choose a plan first.", 403);
   await quota(e, "changes" + a.email, 500);
   if (action === "archive") {
@@ -354,6 +400,11 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     expect(result.meta.changes, "QR code not found.", 404);
     return json({ ok: true });
   }
+  expect(
+    a.accepted === site.policyDate,
+    "Agree to the current terms and privacy policy first. Refresh the page to see them.",
+    403,
+  );
   const entry = async (
     event: Change["event"],
     code: string,
@@ -392,12 +443,20 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       "Verify your domain first.",
     );
     const origin = b.custom ? "https://" + a.domain : e.SHORT_ORIGIN;
-    const target = await check();
     const id = random(6);
+    const details = b.kind === "wifi" ? readDetails(b.wifi) : null;
+    const sealed = details ? await sealDetails(e, id, details) : "";
+    const target = details ? wifiPage(e, id) : await check();
     // The quota check and insert are a single D1 statement, even for concurrent requests.
     const [result] = await logged(
       e,
-      await entry("created", id, origin, "", target),
+      await entry(
+        "created",
+        id,
+        origin,
+        "",
+        details ? await describe(details, sealed) : target,
+      ),
       (log) => [
         stmt(
           "INSERT INTO codes(id,owner,origin,target,color,logo,created,checked,name,folder) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM codes WHERE owner=?) < (SELECT plan FROM accounts WHERE email=?)",
@@ -408,12 +467,22 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
           b.color,
           b.logo,
           time(),
-          time(),
+          details ? neverDue : time(),
           name,
           folder,
           a.email,
           a.email,
         ),
+        ...(details
+          ? [
+              stmt(
+                "INSERT INTO wifi(code,sealed) SELECT ?,? WHERE EXISTS(SELECT 1 FROM codes WHERE id=?)",
+                id,
+                sealed,
+                id,
+              ),
+            ]
+          : []),
         log("EXISTS(SELECT 1 FROM codes WHERE id=?)", id),
       ],
     );
@@ -438,7 +507,8 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       origin: string;
     }>();
     expect(prior, "QR code not found.", 404);
-    const target = await check();
+    const wifi = prior.target === wifiPage(e, String(b.id));
+    const target = wifi ? prior.target : await check();
     expect(
       !target.startsWith(prior.origin + "/r/" + b.id),
       "A link cannot point back to itself.",
@@ -448,7 +518,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     const update = stmt(
       "UPDATE codes SET target=?,checked=?,unsafe=0,color=?,logo=?,name=?,folder=? WHERE id=? AND owner=? AND target=?",
       target,
-      time(),
+      wifi ? neverDue : time(),
       b.color ?? prior.color,
       b.color === undefined ? prior.logo : b.logo,
       b.name === undefined ? prior.name : name,
@@ -457,6 +527,48 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
       a.email,
       prior.target,
     );
+    const before =
+      wifi && b.wifi !== undefined
+        ? await storedDetails(e, String(b.id))
+        : null;
+    const details = before && readDetails(b.wifi);
+    if (
+      before &&
+      details &&
+      JSON.stringify(details) !== JSON.stringify(before.details)
+    ) {
+      const sealed = await sealDetails(e, String(b.id), details);
+      const [, saved] = await logged(
+        e,
+        await entry(
+          "changed",
+          String(b.id),
+          prior.origin,
+          await describe(before.details, before.sealed),
+          await describe(details, sealed),
+        ),
+        (log) => [
+          log(
+            "EXISTS(SELECT 1 FROM wifi WHERE code=? AND sealed=?)",
+            String(b.id),
+            before.sealed,
+          ),
+          stmt(
+            "UPDATE wifi SET sealed=? WHERE code=? AND sealed=?",
+            sealed,
+            String(b.id),
+            before.sealed,
+          ),
+          update,
+        ],
+      );
+      expect(
+        saved.meta.changes,
+        "This code just changed in another window. Refresh and try again.",
+        409,
+      );
+      return json({ ok: true });
+    }
     const result =
       target === prior.target
         ? await update.run()

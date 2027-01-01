@@ -1,4 +1,4 @@
-import { categories, normalize } from "../lib/shared";
+import { categories, normalize, type PersonRow } from "../lib/shared";
 import { history, logged, type Actor } from "./history";
 import { digest, expect, type Env } from "./services";
 
@@ -60,6 +60,71 @@ export async function operations(
         .prepare("INSERT INTO audit(actor,event,item,created) VALUES(?,?,?,?)")
         .bind(email, action, table + "/" + String(b.id), now()),
     ]);
+  } else if (action === "people") {
+    // An email, part of one, an account ID or a printed link.
+    const query = String(b.query || "")
+      .trim()
+      .slice(0, 300);
+    const code = query.match(/\/r\/([a-f0-9]{12})\/?$/)?.[1];
+    const [where, value] = code
+      ? ["a.email=(SELECT owner FROM codes WHERE id=?)", code]
+      : query.startsWith("user_")
+        ? ["a.clerk_id=?", query]
+        : ["instr(lower(a.email),?)>0", query.toLowerCase()];
+    const { results } = await db
+      .prepare(
+        "SELECT a.email,a.clerk_id,a.plan,(SELECT count(*) FROM codes WHERE owner=a.email) codes FROM accounts a WHERE " +
+          where +
+          " ORDER BY a.rowid DESC LIMIT 25",
+      )
+      .bind(value)
+      .all<PersonRow>();
+    return { people: results, code: code || "" };
+  } else if (action === "person") {
+    const owner = String(b.owner);
+    const [account, orders, codes] = await db.batch([
+      db
+        .prepare(
+          "SELECT a.email,a.clerk_id,a.plan,a.domain,a.accepted,a.accepted_at,(SELECT count(*) FROM codes WHERE owner=a.email) codes FROM accounts a WHERE a.email=?",
+        )
+        .bind(owner),
+      db
+        .prepare(
+          "SELECT id,plan,paid_at,amount,currency,status,upgrade,receipt FROM orders WHERE email=? ORDER BY rowid DESC",
+        )
+        .bind(owner),
+      db
+        .prepare(
+          "SELECT c.id,c.origin||'/r/'||c.id link,c.target,c.name,c.created,c.archived,c.unsafe,c.suspended,coalesce((SELECT sum(hits) FROM scans WHERE code=c.id),0) hits,(SELECT count(*) FROM reports WHERE link=c.origin||'/r/'||c.id) reports FROM codes c WHERE c.owner=? ORDER BY c.created DESC LIMIT 200",
+        )
+        .bind(owner),
+      db
+        .prepare("INSERT INTO audit(actor,event,item,created) VALUES(?,?,?,?)")
+        .bind(email, "opened account", owner, now()),
+    ]);
+    expect(account.results[0], "No matching account.", 404);
+    return {
+      account: account.results[0],
+      orders: orders.results,
+      codes: codes.results,
+    };
+  } else if (action === "casefile") {
+    // The reference is required, so every file that leaves has a reason on record.
+    const reference = String(b.reference || "").trim();
+    expect(
+      reference.length >= 3 && reference.length <= 120,
+      "Enter the case or warrant number, or the reason.",
+    );
+    await db
+      .prepare("INSERT INTO audit(actor,event,item,created) VALUES(?,?,?,?)")
+      .bind(
+        email,
+        "saved case file: " + reference,
+        String(b.owner).slice(0, 254),
+        now(),
+      )
+      .run();
+    return { ok: true, at: new Date().toISOString(), by: email };
   } else if (["block", "unblock", "history"].includes(String(action))) {
     const raw =
       normalize(b.link) ||
@@ -125,7 +190,7 @@ export async function operations(
         ],
       );
   } else expect(!action, "Unknown action.");
-  const [total, tickets, reports, recent, revenue] = await db.batch([
+  const [total, tickets, reports, recent, revenue, access] = await db.batch([
     db
       .prepare(
         "SELECT (SELECT count(*) FROM accounts) customers,(SELECT count(*) FROM accounts WHERE plan>0) paid,(SELECT count(*) FROM codes) codes,(SELECT coalesce(sum(hits),0) FROM scans) scans,(SELECT count(*) FROM codes WHERE checked<?) overdue,(SELECT last_ok FROM jobs WHERE name='safety') lastCheck",
@@ -143,6 +208,9 @@ export async function operations(
     db.prepare(
       "SELECT currency,sum(amount) amount FROM orders WHERE status='paid' AND currency IS NOT NULL GROUP BY currency",
     ),
+    db.prepare(
+      "SELECT id,actor,event,item,created FROM audit ORDER BY id DESC LIMIT 25",
+    ),
   ]);
   return {
     totals: total.results[0],
@@ -150,6 +218,7 @@ export async function operations(
     reports: reports.results,
     recent: recent.results,
     revenue: revenue.results,
+    access: access.results,
   };
 }
 

@@ -137,11 +137,11 @@ export function How() {
       <details>
         <summary>Which codes can I change after printing?</summary>
         <p>
-          Websites, WhatsApp chats and locations, because those are web links.
-          For a menu, form, file, review page or social profile, use its web
-          address. Wi-Fi, contact, call, SMS, email, event and text codes hold
-          their details in the picture, so they work without QRpact and can’t be
-          changed.
+          Websites, WhatsApp chats and locations, because those are web links,
+          and Wi-Fi details on a page that guests open. For a menu, form, file,
+          review page or social profile, use its web address. Free Wi-Fi codes,
+          and contact, call, SMS, email, event and text codes hold their details
+          in the picture, so they work without QRpact and can’t be changed.
         </p>
       </details>
       <details>
@@ -183,8 +183,9 @@ export function How() {
           phishing. When Google Web Risk is enabled, it checks the full
           destination URL. Editable codes require Google Web Risk. Static
           destinations aren’t saved, so we can’t recheck them after download.
-          Wi-Fi passwords, contacts and messages never leave your browser. Free
-          downloads are limited to 25 per network per UTC day.
+          The details in static Wi-Fi, contact and message codes never leave
+          your browser. A Wi-Fi code you can change later stores them encrypted.
+          Free downloads are limited to 25 per network per UTC day.
         </p>
       </details>
     </section>

@@ -36,6 +36,7 @@ const decode = (path, url) => {
 try {
   await page.goto(base);
   await page.waitForLoadState("networkidle");
+  await click("Got it");
   assert.match(await page.title(), /^QRpact /);
   assert.deepEqual(await page.locator(".brand").allTextContents(), [
     "QRpact",
@@ -116,8 +117,9 @@ try {
   );
   assert.deepEqual(calls, []);
   page.off("request", watch);
+  // A visitor can start a changeable Wi-Fi code before signing up.
   await click("Dynamic QR");
-  assert.equal(await page.locator(".kinds button").count(), 3);
+  assert.equal(await page.locator(".kinds button").count(), 4);
   await input("Destination URL").fill(target);
   await click("See plans");
   await click("Get Pro");
@@ -145,7 +147,7 @@ try {
   await text("https://example.org/specials");
   await scan("https://example.org/specials");
   await click("Link history");
-  await text("Link changed");
+  await text("Changed");
   await text("Every signature matches and no entry is missing.");
   await page.screenshot({ path: out + "history.png" });
   await download("Save signed record", "history.json");
@@ -169,10 +171,51 @@ try {
   const cut = JSON.parse(saved);
   cut.records.shift();
   await verifyFile(JSON.stringify(cut), "Don’t rely on this file");
+  // The printed Wi-Fi code stays the same while its password changes.
+  await page.goto(base);
+  await page.waitForLoadState("networkidle");
+  await click("Dynamic QR");
+  await click("Wi-Fi");
+  await input("Network name").fill("Cafe Guest");
+  await input("Password").fill("winter-2027");
+  await page.screenshot({ path: out + "wifi-dynamic.png", fullPage: true });
+  await click("Create editable QR");
+  await text("Your editable QR");
+  const printed = await page.locator("dialog small").innerText();
+  await download("Download QR code", "wifi-dynamic-code.png");
+  decode("wifi-dynamic-code.png", printed);
+  await click("Close");
+  const guest = await browser.newPage({
+    viewport: { width: 375, height: 812 },
+  });
+  const join = async (password) => {
+    await guest.goto(printed);
+    await guest.getByText(password, { exact: true }).waitFor();
+    assert.ok(
+      await guest.evaluate(() => document.body.scrollWidth <= innerWidth + 1),
+    );
+  };
+  await join("winter-2027");
+  await guest.screenshot({ path: out + "wifi-guest.png", fullPage: true });
+  const row = page.locator("article").filter({ hasText: "Cafe Guest" });
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .locator("dialog")
+    .getByRole("textbox", { name: "Password" })
+    .fill("spring-2027");
+  await page.screenshot({ path: out + "wifi-edit.png" });
+  await click("Save changes");
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  await join("spring-2027");
+  await guest.close();
   await page.goto(base + "/#dashboard");
-  await button("2 scans").waitFor();
+  await button("2 scans").first().waitFor();
   await page.screenshot({ path: out + "dashboard.png" });
-  await click("2 scans");
+  await page
+    .locator("article")
+    .filter({ hasText: "specials" })
+    .getByRole("button", { name: "2 scans" })
+    .click();
   await text("2 total scans");
   await click("Close");
   await download("Export CSV", "backup.csv");

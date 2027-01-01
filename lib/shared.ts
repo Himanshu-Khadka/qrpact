@@ -4,6 +4,9 @@ export type Account = {
   domain: string | null;
   domain_id: string | null;
   verified: number;
+  accepted?: string | null;
+  accepted_at?: number | null;
+  id?: string;
 };
 export type Code = {
   id: string;
@@ -18,6 +21,13 @@ export type Code = {
   name?: string;
   folder?: string;
   hits: number;
+  wifi?: boolean;
+};
+export type WifiDetails = {
+  ssid: string;
+  password: string;
+  security: string;
+  hidden: string;
 };
 export type Scan = { code: string; day: string; country: string; hits: number };
 export type State = {
@@ -100,7 +110,41 @@ export type Report = {
   created: number;
   resolved: number;
 };
+export type PersonRow = {
+  email: string;
+  clerk_id: string | null;
+  plan: number;
+  codes: number;
+};
+export type Person = {
+  account: PersonRow & {
+    domain: string | null;
+    accepted: string | null;
+    accepted_at: number | null;
+  };
+  orders: Order[];
+  codes: {
+    id: string;
+    link: string;
+    target: string;
+    name: string;
+    created: number;
+    archived: number;
+    unsafe: number;
+    suspended: number;
+    hits: number;
+    reports: number;
+  }[];
+};
+export type Access = {
+  id: number;
+  actor: string;
+  event: string;
+  item: string;
+  created: number;
+};
 export type Ops = {
+  access: Access[];
   totals: {
     customers: number;
     paid: number;

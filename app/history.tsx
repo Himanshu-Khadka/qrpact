@@ -16,7 +16,7 @@ export const when = (at: string) =>
   });
 const names = {
   created: "Created",
-  changed: "Link changed",
+  changed: "Changed",
   blocked: "Blocked by QRpact",
   unblocked: "Unblocked by QRpact",
 };
@@ -113,8 +113,9 @@ export function History({ code }: { code: Code }) {
   return (
     <>
       <p>
-        Each time this code’s address changes, we save what it was, what it
-        became and when. An entry can’t be edited or removed without it showing.
+        Each time this code changes what it opens, we save what it was, what it
+        became and when. Wi-Fi passwords are never included. An entry can’t be
+        edited or removed without it showing.
       </p>
       {data.entries.length ? (
         <>
