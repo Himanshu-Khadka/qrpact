@@ -1,5 +1,6 @@
 import { encode } from "../lib/content";
 import type { WifiDetails } from "../lib/shared";
+import { stopped } from "./ended";
 import { openBox, prepareTables, sealBox } from "./history";
 import { digest, expect, Failure, type Env } from "./services";
 
@@ -65,14 +66,24 @@ export const describe = async (details: WifiDetails | null, sealed: string) =>
 export async function showWifi(e: Env, id: string) {
   expect(/^[a-f0-9]{12}$/.test(id), "Unknown Wi-Fi code.", 404);
   const code = await e.DB.prepare(
-    "SELECT unsafe,suspended FROM codes WHERE id=? AND target=?",
+    "SELECT unsafe,suspended,owner,plan FROM codes JOIN accounts ON email=owner WHERE id=? AND target=?",
   )
     .bind(id, wifiPage(e, id))
-    .first<{ unsafe: number; suspended: number }>();
+    .first<{
+      unsafe: number;
+      suspended: number;
+      owner: string;
+      plan: number;
+    }>();
   expect(code, "Unknown Wi-Fi code.", 404);
   expect(
     !code.unsafe && !code.suspended,
     "This code has been blocked for safety.",
+    403,
+  );
+  expect(
+    code.plan || !(await stopped(e, code.owner)),
+    "This code is paused. Ask the person or business that shared it.",
     403,
   );
   return openDetails(e, id);

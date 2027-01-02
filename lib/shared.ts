@@ -33,6 +33,7 @@ export type Scan = { code: string; day: string; country: string; hits: number };
 export type State = {
   account: Account | null;
   codes: Code[];
+  stopsAt?: number | null;
   demo: boolean;
   admin?: boolean;
   sales?: number;

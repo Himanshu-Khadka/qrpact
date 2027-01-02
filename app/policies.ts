@@ -68,7 +68,7 @@ export const policies: Record<
       ],
       [
         "What lifetime means",
-        "Paid links have no scheduled expiry while QRpact operates. They do not expire because of inactivity or scan volume. Service availability depends on hosting, DNS, security, legal requirements and continued operation. We cannot guarantee uninterrupted access. See the Lifetime Policy for export, shutdown, suspension and transfer details.",
+        "Paid links have no scheduled expiry while QRpact operates. This applies while your purchase stands. After a full refund, links pause as the Refund Policy describes. They do not expire because of inactivity or scan volume. Service availability depends on hosting, DNS, security, legal requirements and continued operation. We cannot guarantee uninterrupted access. See the Lifetime Policy for export, shutdown, suspension and transfer details.",
       ],
       [
         "Your links and artwork",
@@ -107,7 +107,7 @@ export const policies: Record<
       ],
       [
         "What happens to codes",
-        "A full refund reverses the corresponding paid entitlement. Access may fall back to an earlier paid plan. Export your mappings before requesting a cancellation. We do not automatically erase your artwork or code records when a refund arrives. Contact support before relying on any refunded service for a print run.",
+        "A full refund reverses the corresponding paid entitlement. Access may fall back to an earlier paid plan. If no paid plan remains, your editable codes lock on their last saved links and keep working for 14 days, so you can replace printed copies. After that, scans show a page saying the code is paused. Each account gets these 14 days once. Buying a plan again turns your codes back on. A payment dispute that is decided in your favor counts as a full refund. Export your mappings before requesting a cancellation. We do not automatically erase your artwork or code records when a refund arrives. Contact support before relying on any refunded service for a print run.",
       ],
     ],
   },

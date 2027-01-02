@@ -102,8 +102,10 @@ export function Dashboard({
   logout: () => void;
 }) {
   const a = state.account!;
-  // Codes outlive a refunded plan, but can't be changed without one.
+  // After a refund, codes can't be changed and stop 14 days later.
   const locked = !a.plan && state.codes.length > 0;
+  const stops = new Date((state.stopsAt || 0) * 1000);
+  const paused = locked && stops.getTime() <= Date.now();
   const [search, setSearch] = useState(""),
     [group, setGroup] = useState(""),
     [archived, setArchived] = useState(false);
@@ -153,13 +155,14 @@ export function Dashboard({
       {locked && (
         <div className="note lockedNote">
           <p>
-            <strong>Your codes are locked.</strong> Your plan has ended, for
-            example after a refund. Each code still opens the last link you
-            saved.
+            <strong>Your codes are {paused ? "paused" : "locked"}.</strong>{" "}
+            {paused
+              ? "Your plan has ended, so scans show a paused page. Your saved links are still here, and a plan turns them back on."
+              : `Your plan has ended, for example after a refund. Each code opens the last link you saved until ${stops.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}, then it pauses.`}
           </p>
           {(state.sales || 0) >= 10 && (
             <button className="btn lime" onClick={() => buy(10)}>
-              Unlock with Starter, $19 once
+              {paused ? "Turn on" : "Unlock"} with Starter, $19 once
             </button>
           )}
         </div>
@@ -287,6 +290,7 @@ export function Dashboard({
               {(c.unsafe === 1 || c.suspended === 1) && (
                 <strong className="error">Blocked · </strong>
               )}
+              {paused && <strong>Paused · </strong>}
               {c.wifi ? "Wi-Fi details you can change" : c.target}
             </p>
           </div>

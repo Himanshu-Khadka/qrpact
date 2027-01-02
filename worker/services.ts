@@ -1,3 +1,4 @@
+import { stopsAt } from "./ended";
 import type { D1Database } from "@cloudflare/workers-types";
 import { hostOK, type Account } from "../lib/shared";
 export type Env = {
@@ -315,6 +316,8 @@ export async function webhook(e: Env, body: string, signature: string) {
     currency: null,
     receipt: null,
   });
+  // Starts the 14 days now if that was the last plan.
+  await stopsAt(e, order.email);
 }
 function refundStatus(charge?: { refunded: boolean; amount_refunded: number }) {
   if (charge?.refunded) return "refunded";

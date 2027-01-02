@@ -18,6 +18,7 @@ import {
   storedDetails,
   wifiPage,
 } from "./wifi";
+import { stopped, stopsAt } from "./ended";
 import { blockedDomain, domainScreening, quotaSeed } from "./static";
 import site from "../site.json";
 import production from "./production.json";
@@ -291,6 +292,7 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
         id: identity?.id ?? "",
       },
       codes,
+      stopsAt: a && !a.plan && codes.length ? await stopsAt(e, a.email) : null,
       demo,
       orders,
       domainScreening: !demo && domainScreening(e),
@@ -620,17 +622,24 @@ export async function handle(
     if (id) {
       expect(["GET", "HEAD"].includes(req.method), "Method not allowed.", 405);
       const code = await e.DB.prepare(
-        "SELECT target,unsafe,suspended FROM codes WHERE id=? AND origin=?",
+        "SELECT target,unsafe,suspended,owner,plan FROM codes JOIN accounts ON email=owner WHERE id=? AND origin=?",
       )
         .bind(id, u.origin)
-        .first<{ target: string; unsafe: number; suspended: number }>();
+        .first<{
+          target: string;
+          unsafe: number;
+          suspended: number;
+          owner: string;
+          plan: number;
+        }>();
       expect(code, "Unknown QR code.", 404);
       if (code.unsafe || code.suspended)
         return new Response(
           "This destination has been blocked for safety. Contact QRpact support to request a review.",
           { status: 403, headers: { "Cache-Control": "no-store" } },
         );
-      if (req.method === "GET") {
+      const paused = !code.plan && (await stopped(e, code.owner));
+      if (req.method === "GET" && !paused) {
         const country =
           (req as Request & { cf?: { country?: string } }).cf?.country || "XX";
         const count = Promise.resolve()
@@ -652,7 +661,7 @@ export async function handle(
       return new Response(null, {
         status: 302,
         headers: {
-          Location: code.target,
+          Location: paused ? e.APP_ORIGIN + "/paused/" : code.target,
           "Cache-Control": "private, no-store",
           "Referrer-Policy": "no-referrer",
           "X-Robots-Tag": "noindex",

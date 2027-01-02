@@ -689,31 +689,67 @@ test("purchase consent, upgrade credit, refund and sign out everywhere", async (
   await call("logoutall", {}, first);
   assert.equal((await state()).account, null);
 });
-test("a full refund locks edited codes on their last saved link", async () => {
+test("after a full refund, codes lock, stop 14 days later and return with a plan", async () => {
   const { call, env, login, scan } = setup(),
-    cookie = await login("refunded@example.org", 10);
+    email = "refunded@example.org",
+    cookie = await login(email, 10);
   const { id } = await (await call("create", design, cookie)).json();
+  const wifi = {
+    ssid: "Cafe",
+    password: "espresso1",
+    security: "WPA",
+  };
+  const network = (
+    await (
+      await call("create", { ...design, kind: "wifi", wifi }, cookie)
+    ).json()
+  ).id;
   const edit = (target: string) => call("edit", { id, target }, cookie);
-  assert.equal((await edit("https://example.org/new")).status, 200);
   const state = async () => (await call("state", undefined, cookie)).json();
+  const opens = async () => (await scan(id)).headers.get("location");
+  const readWifi = async () =>
+    (
+      await handle(
+        new Request(env.APP_ORIGIN + "/api/wifi?c=" + network),
+        env,
+        true,
+      )
+    ).status;
+  const refund = async () =>
+    stripeEvent(env, "charge.refunded", {
+      payment_intent: (await state()).orders[0].id,
+      refunded: true,
+      amount_refunded: 1900,
+    });
+  assert.equal((await edit("https://example.org/new")).status, 200);
+  assert.equal((await state()).stopsAt, null);
   Object.assign(env, stripeKeys);
-  await stripeEvent(env, "charge.refunded", {
-    payment_intent: (await state()).orders[0].id,
-    refunded: true,
-    amount_refunded: 1900,
-  });
-  const after = await state();
-  assert.equal(after.account.plan, 0);
-  assert.equal(after.codes[0].target, "https://example.org/new");
+  await refund();
+
+  const locked = await state();
+  assert.equal(locked.account.plan, 0);
+  const days = (locked.stopsAt - Date.now() / 1000) / 86400;
+  assert.ok(days > 13.9 && days <= 14);
   const refused = await edit("https://example.org/later");
   assert.equal(refused.status, 403);
   assert.match((await refused.json()).error, /locked/);
-  assert.equal(
-    (await scan(id)).headers.get("location"),
-    "https://example.org/new",
-  );
+  assert.equal(await opens(), "https://example.org/new");
+  assert.equal(await readWifi(), 200);
+
+  await env.DB.prepare("UPDATE ended SET at=at-14*86400").run();
+  assert.equal(await opens(), env.APP_ORIGIN + "/paused/");
+  assert.equal(await readWifi(), 403);
+  assert.equal((await state()).codes.at(-1).hits, 1);
+
   await call("checkout", { plan: 10 }, cookie);
+  assert.equal((await state()).stopsAt, null);
+  assert.equal(await opens(), "https://example.org/new");
+  assert.equal(await readWifi(), 200);
   assert.equal((await edit("https://example.org/later")).status, 200);
+
+  // The 14 days are given once, so a second refund stops the codes at once.
+  await refund();
+  assert.equal(await opens(), env.APP_ORIGIN + "/paused/");
 });
 test("production API only accepts the dashboard origin and never returns a demo OTP", async () => {
   const { env } = setup();

@@ -1731,3 +1731,7 @@ form .filePick {
   height: auto;
   border: 0;
 }
+.wifiCard p a {
+  color: var(--ink);
+  text-decoration: underline;
+}
