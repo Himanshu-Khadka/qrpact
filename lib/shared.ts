@@ -115,12 +115,12 @@ export type PersonRow = {
   clerk_id: string | null;
   plan: number;
   codes: number;
+  accepted_at: number | null;
 };
 export type Person = {
   account: PersonRow & {
     domain: string | null;
     accepted: string | null;
-    accepted_at: number | null;
   };
   orders: Order[];
   codes: {

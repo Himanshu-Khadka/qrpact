@@ -85,7 +85,7 @@ try {
   await text(msg);
   await capture("ops");
   await page
-    .locator(".case")
+    .getByRole("row")
     .filter({ hasText: msg })
     .getByText("Resolve")
     .click();
@@ -105,6 +105,12 @@ try {
   await input("Folder").fill("Cafe");
   await click("Create editable QR");
   await text("Your editable QR");
+  const printed = await page.locator("dialog small").innerText();
+  const [png] = await Promise.all([
+    page.waitForEvent("download"),
+    btn("Download QR code").last().click(),
+  ]);
+  await png.saveAs("test-results/printed.png");
   await click("Close");
   await text("Lunch specials");
   await capture("owner");
@@ -138,16 +144,49 @@ try {
   await input("Find a person or code").fill(customer);
   await click("Search");
   await click(customer);
-  await click("Show full history");
+  const box = page.getByRole("checkbox", { name: /Lunch specials/ });
+  assert.equal(await box.isChecked(), false);
+  await click("Back to people");
+  // A tilted phone photo of the printed code finds the same account.
+  const shot = await browser.newPage({
+    viewport: { width: 2400, height: 1800 },
+  });
+  const photo = async (src, name) => {
+    await shot.setContent(
+      `<body style="margin:0;background:linear-gradient(120deg,#8d7a63,#4b4238)"><div style="position:absolute;left:900px;top:600px;padding:50px;background:#f4efe4;transform:perspective(1400px) rotateY(18deg) rotate(11deg);box-shadow:0 30px 80px #000"><img width="420" src="${src}"><p style="font:30px serif">Menu</p></div></body>`,
+    );
+    await shot.waitForTimeout(200);
+    await shot.screenshot({ path: name, type: "jpeg", quality: 60 });
+  };
+  const data = (file) =>
+    "data:image/png;base64," + readFileSync(file).toString("base64");
+  await photo(data("test-results/printed.png"), "test-results/photo.jpg");
+  await photo("", "test-results/nocode.jpg");
+  await shot.close();
+  const picture = input("Find with a QR picture");
+  await picture.setInputFiles("test-results/nocode.jpg");
+  await page.getByText(/No QR code found in this picture/).waitFor();
+  await picture.setInputFiles("test-results/photo.jpg");
+  await box.waitFor();
+  assert.equal(await box.isChecked(), true);
+  assert.equal(await input("Find a person or code").inputValue(), printed);
+  await input("Fill in the link from a QR picture").setInputFiles(
+    "test-results/photo.jpg",
+  );
+  await page.waitForFunction(
+    (link) => document.getElementById("moderation").value === link,
+    printed,
+  );
+  await page.getByRole("button", { name: /Show history of Lunch/ }).click();
   await page
-    .locator(".people .history")
+    .getByRole("region", { name: "Change history" })
     .getByText("Created", { exact: true })
     .waitFor();
-  await page.getByRole("checkbox", { name: "Lunch specials" }).check();
   await input("Case or warrant number, or the reason").fill("TEST 27-1");
   await capture("people-mobile");
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator(".people").screenshot({ path: "test-results/people.png" });
+  await page.locator(".ops").screenshot({ path: "test-results/panel.png" });
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     click("Save case file (1 code)"),

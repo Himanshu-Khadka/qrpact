@@ -1622,36 +1622,95 @@ form .fields .tick,
   font-size: 15px;
   line-height: 1.5;
 }
-.people,
-.access,
-.personCode {
+.people {
   display: grid;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
-.access {
-  gap: 9px;
+.ops > *,
+.case > * {
+  min-width: 0;
+}
+.people .pick {
+  justify-content: flex-start;
+  gap: 10px 14px;
+}
+.tableWrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tableWrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.tableWrap th,
+.tableWrap td {
+  padding: 11px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-.access .textBtn,
-.personCode .textBtn {
+.tableWrap th {
+  background: #f0efe8;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tableWrap tr:last-child td {
+  border-bottom: 0;
+}
+.tableWrap td b {
+  overflow-wrap: break-word;
+}
+.tableWrap .num {
+  font-variant-numeric: tabular-nums;
+}
+.tableWrap .long {
+  min-width: 220px;
+  white-space: pre-wrap;
+}
+.tableWrap .textBtn,
+.tableWrap a {
+  text-align: left;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.personCode {
-  gap: 6px;
-  justify-items: start;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  overflow-wrap: anywhere;
+.tableWrap input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--ink);
 }
-.personCode .history,
-.personCode .note {
-  width: 100%;
+.tableWrap .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
 }
-.personCode .tick {
+.cellActions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filePick {
+  position: relative;
+  flex-direction: row;
+  cursor: pointer;
+}
+.filePick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.filePick:focus-within {
+  outline: 3px solid #b2ef60;
+}
+form .filePick {
+  flex-direction: row;
   gap: 9px;
-  align-items: center;
 }
 .people .urlField {
   background: #fff;

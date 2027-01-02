@@ -65,13 +65,13 @@ An editable Wi-Fi code prints a normal /r/ link. Scanning it opens /wifi/, which
 
 Open it from My codes → Admin panel. Only the account in CLERK_ADMIN_USER_ID can. Your account ID is shown in the Account window, ready to copy. Turn on two-step verification for that account, since the panel shows customer data.
 
-**People and codes** finds an account by email, account ID or printed link, and lists its plan, payments, codes, scan totals, reports and full change history. **Access log** shows the newest 25 actions. Opening an account, opening a history, blocking a code and saving a case file are all logged.
+**People and codes** finds an account by email, account ID, printed link or a photo of the code, and lists its plan, payments, codes, scan totals, reports and full change history. **Access log** shows the newest 25 actions. Opening an account, opening a history, blocking a code and saving a case file are all logged.
 
 ### Answering a legal request
 
 1. Ask for the request in writing with the officer's name, agency, file number and the warrant, production order, subpoena or other legal authority. Confirm it by calling the agency on a number you looked up yourself.
 2. An informal request does not force you to hand anything over. In Canada, *R v Spencer* (2014) held that police need more than a bare request for data that identifies an internet user. Alberta's Personal Information Protection Act allows disclosure for a warrant or order, and for an investigation by a Canadian law enforcement agency. Ask a lawyer when there is no order, when it comes from another country, or when it looks too broad.
-3. Look up the printed link, tick only the codes the request covers, enter the file number and save the case file. Open it in a browser and print to PDF if needed.
+3. Look up the printed link or a photo of the code, tick only the codes the request covers, enter the file number and save the case file. Open it in a browser and print to PDF if needed.
 4. Send it through the channel the agency gives you. Keep the request and a copy of the file. Do not tell the customer if the order forbids it.
 
 The case file shows which account made each change, from which IP address, and when. It does not prove who was using the account. Network details are erased after 365 days, so export them before then if you receive a preservation request. Static codes are never stored, so nothing can be provided about them.

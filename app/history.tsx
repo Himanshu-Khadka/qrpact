@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, ShieldCheck, ShieldX } from "lucide-react";
 import { api } from "../lib/api";
 import { save } from "../lib/qr";
+import { Table } from "./table";
 import type {
   ChangeRecord,
   Code,
@@ -62,6 +63,60 @@ export function Entries({ entries }: { entries: HistoryEntry[] }) {
         );
       })}
     </ol>
+  );
+}
+/** The same entries for the operator, with who was behind each change. */
+export function ChangeTable({ data }: { data: HistoryData }) {
+  if (!data.entries.length)
+    return <p>No changes recorded since the history started.</p>;
+  return (
+    <>
+      <HistoryStatus data={data} />
+      <Table
+        label="Change history"
+        width={1180}
+        head={[
+          "When",
+          "Change",
+          "Before",
+          "After",
+          "Signed-in email",
+          "IP address",
+          "Country",
+          "Browser",
+          "Session",
+        ]}
+      >
+        {data.entries.slice(0, 50).map((entry) => {
+          const r = JSON.parse(entry.record) as ChangeRecord;
+          const { actor } = entry;
+          return (
+            <tr key={r.seq}>
+              <td>{when(r.at)}</td>
+              <td>
+                <b>{names[r.event]}</b>
+                {entry.valid === false && (
+                  <p className="error">Fails its signature check</p>
+                )}
+              </td>
+              <td>{r.from || "—"}</td>
+              <td>{r.to || "—"}</td>
+              <td>{actor ? actor.email : "No longer kept"}</td>
+              <td>{actor?.ip || "—"}</td>
+              <td>{actor?.country || "—"}</td>
+              <td>{actor?.browser || "—"}</td>
+              <td>{actor?.session || "—"}</td>
+            </tr>
+          );
+        })}
+      </Table>
+      {data.entries.length > 50 && (
+        <small>
+          The newest 50 of {data.entries.length} changes show here. A saved file
+          has more.
+        </small>
+      )}
+    </>
   );
 }
 export function saveHistory(data: HistoryData) {

@@ -3,10 +3,17 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { HistoryData, Ops, Order, State } from "../lib/shared";
 import { People } from "./people";
-import { Entries, HistoryStatus, saveHistory } from "./history";
+import { ChangeTable, saveHistory } from "./history";
+import { QRPicture } from "./qrpicture";
+import { Table } from "./table";
 import { RefreshCw } from "lucide-react";
 const date = (value: number | null) =>
-  value ? new Date(value * 1000).toLocaleString() : "—";
+  value
+    ? new Date(value * 1000).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : "—";
 function money(o: { currency: string | null; amount: number | null }) {
   if (!o.currency || o.amount === null) return "—";
   const fmt = new Intl.NumberFormat("en-US", {
@@ -44,6 +51,52 @@ export function Orders({ orders }: { orders: Order[] }) {
     </div>
   );
 }
+/** Orders for the admin panel. The customer column shows when rows carry one. */
+export function OrderTable({
+  orders,
+}: {
+  orders: (Order & { email?: string })[];
+}) {
+  const customers = orders.some((o) => o.email);
+  if (!orders.length) return <p>No orders yet.</p>;
+  return (
+    <Table
+      label="Orders"
+      width={customers ? 860 : 640}
+      head={[
+        "Paid",
+        ...(customers ? ["Customer"] : []),
+        "Plan",
+        "Amount",
+        "Status",
+        "Order",
+        "Receipt",
+      ]}
+    >
+      {orders.map((o) => (
+        <tr key={o.id}>
+          <td>{date(o.paid_at)}</td>
+          {customers && <td>{o.email}</td>}
+          <td>
+            {o.upgrade ? "Pro upgrade" : o.plan === 100 ? "Pro" : "Starter"}
+          </td>
+          <td className="num">{money(o)}</td>
+          <td>{o.status.replace("_", " ")}</td>
+          <td>{o.id}</td>
+          <td>
+            {o.receipt ? (
+              <a target="_blank" rel="noreferrer" href={o.receipt}>
+                Open
+              </a>
+            ) : (
+              "—"
+            )}
+          </td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
 export function AccountPanel({
   state,
   logoutAll,
@@ -78,6 +131,7 @@ export function Operations({ demo }: { demo: boolean }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [link, setLink] = useState(""),
+    [linkError, setLinkError] = useState(""),
     [notice, setNotice] = useState("");
   const [closed, setClosed] = useState(false);
   const [past, setPast] = useState<HistoryData>();
@@ -180,54 +234,79 @@ export function Operations({ demo }: { demo: boolean }) {
           {!tickets.length && !reports.length && (
             <p>No {closed ? "resolved" : "open"} requests.</p>
           )}
-          {tickets.map((t) => (
-            <article className="boxed case" key={t.id}>
-              <strong>{t.category}</strong>
-              <small>
-                #{t.id} · {date(t.created)}
-              </small>
-              <p>{t.message}</p>
-              <div className="row wrap">
-                <a
-                  href={
-                    "mailto:" +
-                    encodeURIComponent(t.email) +
-                    "?subject=QRpact%20" +
-                    t.id
-                  }
-                >
-                  {t.email}
-                </a>
-                {resolve("tickets", t.id)}
-              </div>
-            </article>
-          ))}
-          {reports.map((r) => (
-            <article className="boxed case" key={r.id}>
-              <strong>Reported URL</strong>
-              <small>{date(r.created)}</small>
-              <code>{r.link}</code>
-              <p>{r.reason}</p>
-              <div className="row wrap">
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setLink(r.link);
-                    document.getElementById("moderation")?.focus();
-                  }}
-                >
-                  Review link
-                </button>
-                {resolve("reports", r.id)}
-              </div>
-            </article>
-          ))}
+          {tickets.length > 0 && (
+            <Table
+              label="Support requests"
+              width={860}
+              head={[
+                "Received",
+                "Topic",
+                "From",
+                "Message",
+                "Request",
+                "Action",
+              ]}
+            >
+              {tickets.map((t) => (
+                <tr key={t.id}>
+                  <td>{date(t.created)}</td>
+                  <td>
+                    <b>{t.category}</b>
+                  </td>
+                  <td>
+                    <a
+                      href={
+                        "mailto:" +
+                        encodeURIComponent(t.email) +
+                        "?subject=QRpact%20" +
+                        t.id
+                      }
+                    >
+                      {t.email}
+                    </a>
+                  </td>
+                  <td className="long">{t.message}</td>
+                  <td>{t.id}</td>
+                  <td>{resolve("tickets", t.id)}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          {reports.length > 0 && (
+            <Table
+              label="Reported links"
+              width={860}
+              head={["Received", "Reported link", "Reason", "Action"]}
+            >
+              {reports.map((r) => (
+                <tr key={r.id}>
+                  <td>{date(r.created)}</td>
+                  <td>{r.link}</td>
+                  <td className="long">{r.reason}</td>
+                  <td>
+                    <div className="cellActions">
+                      <button
+                        className="btn"
+                        onClick={() => {
+                          setLink(r.link);
+                          document.getElementById("moderation")?.focus();
+                        }}
+                      >
+                        Review link
+                      </button>
+                      {resolve("reports", r.id)}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
           <h2>Link moderation</h2>
           <p>
-            Paste a printed URL. A manual block stays in effect through
-            destination edits and safety checks. Link history shows every
-            address this code has opened, and the account, network and browser
-            behind each change. Each look is logged.
+            Paste a printed URL, or use a picture of the code. A manual block
+            stays in effect through destination edits and safety checks. Link
+            history shows every address this code has opened, and the account,
+            network and browser behind each change. Each look is logged.
           </p>
           <form onSubmit={(e) => e.preventDefault()}>
             <input
@@ -237,7 +316,16 @@ export function Operations({ demo }: { demo: boolean }) {
               value={link}
               onChange={(e) => setLink(e.target.value)}
             />
-            <div className="actions">
+            <div className="actions wrap">
+              <QRPicture
+                label="Fill in the link from a QR picture"
+                disabled={busy}
+                onLink={setLink}
+                onError={(message) => {
+                  setNotice("");
+                  setLinkError(message);
+                }}
+              />
               <button className="btn" disabled={busy || !link} onClick={lookup}>
                 Link history
               </button>
@@ -255,20 +343,18 @@ export function Operations({ demo }: { demo: boolean }) {
                 </button>
               ))}
             </div>
+            {linkError && (
+              <p className="error" role="alert">
+                {linkError}
+              </p>
+            )}
             <small role="status">{notice || error}</small>
           </form>
           {past && (
             <article className="boxed case">
               <strong>{past.link}</strong>
               <p>Owner {past.owner}</p>
-              {past.entries.length ? (
-                <>
-                  <HistoryStatus data={past} />
-                  <Entries entries={past.entries.slice(0, 50)} />
-                </>
-              ) : (
-                <p>No changes recorded since the history started.</p>
-              )}
+              <ChangeTable data={past} />
               <button className="btn" onClick={() => saveHistory(past)}>
                 Save signed record
               </button>
@@ -279,21 +365,25 @@ export function Operations({ demo }: { demo: boolean }) {
             Who opened or changed what in this panel. Only the newest 25 show
             here.
           </p>
-          <div className="access">
-            {data.access.map((x) => (
-              <p key={x.id}>
-                <small>{date(x.created)}</small> <b>{x.event}</b> {x.item}{" "}
-                <small>by {x.actor}</small>
-              </p>
-            ))}
-          </div>
+          {data.access.length > 0 && (
+            <Table
+              label="Access log"
+              head={["When", "Action", "Account or item", "Done by"]}
+            >
+              {data.access.map((x) => (
+                <tr key={x.id}>
+                  <td>{date(x.created)}</td>
+                  <td>
+                    <b>{x.event}</b>
+                  </td>
+                  <td>{x.item}</td>
+                  <td>{x.actor}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
           <h2>Recent orders</h2>
-          {data.recent.map((o) => (
-            <article key={o.id} className="case">
-              <b>{o.email}</b>
-              <Orders orders={[o]} />
-            </article>
-          ))}
+          <OrderTable orders={data.recent} />
         </>
       )}
     </div>

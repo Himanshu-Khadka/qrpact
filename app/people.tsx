@@ -4,10 +4,14 @@ import { api } from "../lib/api";
 import { caseFile } from "../lib/casefile";
 import { save } from "../lib/qr";
 import type { HistoryData, Person, PersonRow } from "../lib/shared";
-import { Entries, HistoryStatus } from "./history";
+import { ChangeTable } from "./history";
+import { OrderTable } from "./operations";
+import { QRPicture } from "./qrpicture";
+import { Table } from "./table";
 
 const plans: Record<number, string> = { 0: "Free", 10: "Starter", 100: "Pro" };
-const date = (v: number) => new Date(v * 1000).toLocaleDateString();
+const date = (v: number) =>
+  new Date(v * 1000).toLocaleDateString(undefined, { dateStyle: "medium" });
 /** Look up an account or a code, see its history, and save a case file. */
 export function People() {
   const [query, setQuery] = useState(""),
@@ -46,6 +50,8 @@ export function People() {
         query: q,
       });
       setPeople(found.people);
+      if (found.code && !found.people.length)
+        throw Error("No saved code has this link.");
       if (found.code && found.people[0])
         await open(found.people[0].email, found.code);
     });
@@ -110,29 +116,55 @@ export function People() {
           </button>
         </div>
       </form>
+      <div className="row wrap pick">
+        <QRPicture
+          label="Find with a QR picture"
+          disabled={busy}
+          onLink={(link) => {
+            setQuery(link);
+            find(link);
+          }}
+          onError={setError}
+        />
+        <small>
+          No link to paste? Use a photo or screenshot of the code. The picture
+          isn’t uploaded.
+        </small>
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {!person && people && (
-        <div className="access">
-          {!people.length && <p>No matching account.</p>}
-          {people.map((p) => (
-            <p key={p.email}>
-              <button
-                className="textBtn"
-                disabled={busy}
-                onClick={() => run(() => open(p.email))}
-              >
-                {p.email}
-              </button>{" "}
-              <small>
-                {plans[p.plan]} · {p.codes} {p.codes === 1 ? "code" : "codes"}
-              </small>
-            </p>
-          ))}
-        </div>
+        <>
+          {!people.length && !error && <p>No matching account.</p>}
+          {people.length > 0 && (
+            <Table
+              label="Accounts"
+              width={720}
+              head={["Email", "Plan", "Codes", "Agreed to terms", "Account ID"]}
+            >
+              {people.map((p) => (
+                <tr key={p.email}>
+                  <td>
+                    <button
+                      className="textBtn"
+                      disabled={busy}
+                      onClick={() => run(() => open(p.email))}
+                    >
+                      {p.email}
+                    </button>
+                  </td>
+                  <td>{plans[p.plan]}</td>
+                  <td className="num">{p.codes}</td>
+                  <td>{p.accepted_at ? date(p.accepted_at) : "Not yet"}</td>
+                  <td>{p.clerk_id || "—"}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </>
       )}
       {person && (
         <article className="boxed case">
@@ -161,53 +193,80 @@ export function People() {
               be traced to anyone.
             </p>
           )}
-          {person.codes.map((c) => (
-            <div className="personCode" key={c.id}>
-              <label className="tick">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(c.id)}
-                  onChange={(e) =>
-                    setPicked(
-                      e.target.checked
-                        ? [...picked, c.id]
-                        : picked.filter((id) => id !== c.id),
-                    )
-                  }
-                />
-                <b>{c.name || c.link}</b>
-              </label>
-              <small>
-                {c.link} opens {c.target}
-              </small>
-              <small>
-                Created {date(c.created)} · {c.hits}{" "}
-                {c.hits === 1 ? "scan" : "scans"}
-                {c.reports > 0 && ` · ${c.reports} reported`}
-                {(c.suspended || c.unsafe) > 0 && " · Blocked"}
-              </small>
-              <button
-                className="textBtn"
-                disabled={busy}
-                onClick={() =>
-                  run(async () =>
-                    setPast(await ops({ action: "history", link: c.link })),
-                  )
-                }
-              >
-                Show full history
-              </button>
-              {past?.link === c.link &&
-                (past.entries.length ? (
-                  <>
-                    <HistoryStatus data={past} />
-                    <Entries entries={past.entries.slice(0, 50)} />
-                  </>
-                ) : (
-                  <p>No changes recorded since the history started.</p>
-                ))}
-            </div>
-          ))}
+          {person.codes.length > 0 && (
+            <Table
+              label="Codes"
+              width={900}
+              head={[
+                "In file",
+                "Code",
+                "Opens now",
+                "Created",
+                "Scans",
+                "Reports",
+                "Status",
+                "History",
+              ]}
+            >
+              {person.codes.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={"Put " + (c.name || c.link) + " in the file"}
+                      checked={picked.includes(c.id)}
+                      onChange={(e) =>
+                        setPicked(
+                          e.target.checked
+                            ? [...picked, c.id]
+                            : picked.filter((id) => id !== c.id),
+                        )
+                      }
+                    />
+                  </td>
+                  <td>
+                    {c.name && <b>{c.name}</b>}
+                    <div>{c.link}</div>
+                  </td>
+                  <td>{c.target}</td>
+                  <td>{date(c.created)}</td>
+                  <td className="num">{c.hits}</td>
+                  <td className="num">{c.reports}</td>
+                  <td>
+                    {c.suspended || c.unsafe
+                      ? "Blocked"
+                      : c.archived
+                        ? "Archived"
+                        : "Active"}
+                  </td>
+                  <td>
+                    <button
+                      className="textBtn"
+                      disabled={busy}
+                      aria-label={"Show history of " + (c.name || c.link)}
+                      onClick={() =>
+                        run(async () =>
+                          setPast(
+                            await ops({ action: "history", link: c.link }),
+                          ),
+                        )
+                      }
+                    >
+                      Show
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          {past && (
+            <>
+              <h3>Changes to {past.link}</h3>
+              <ChangeTable data={past} />
+            </>
+          )}
+          <h3>Payments</h3>
+          <OrderTable orders={person.orders} />
           {person.codes.length > 0 && (
             <form
               onSubmit={(e) => {

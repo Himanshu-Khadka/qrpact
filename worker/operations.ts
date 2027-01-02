@@ -73,7 +73,7 @@ export async function operations(
         : ["instr(lower(a.email),?)>0", query.toLowerCase()];
     const { results } = await db
       .prepare(
-        "SELECT a.email,a.clerk_id,a.plan,(SELECT count(*) FROM codes WHERE owner=a.email) codes FROM accounts a WHERE " +
+        "SELECT a.email,a.clerk_id,a.plan,a.accepted_at,(SELECT count(*) FROM codes WHERE owner=a.email) codes FROM accounts a WHERE " +
           where +
           " ORDER BY a.rowid DESC LIMIT 25",
       )
