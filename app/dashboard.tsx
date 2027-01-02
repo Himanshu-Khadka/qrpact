@@ -12,6 +12,7 @@ import {
   Download,
   Globe2,
   History,
+  Lock,
   LogOut,
   Pencil,
   Plus,
@@ -87,6 +88,7 @@ export function Dashboard({
   account,
   select,
   domain,
+  buy,
   logout,
 }: {
   state: State;
@@ -96,9 +98,12 @@ export function Dashboard({
     action: "stats" | "history" | "edit" | "download" | "duplicate" | "archive",
   ) => void;
   domain: () => void;
+  buy: (plan: number) => void;
   logout: () => void;
 }) {
   const a = state.account!;
+  // Codes outlive a refunded plan, but can't be changed without one.
+  const locked = !a.plan && state.codes.length > 0;
   const [search, setSearch] = useState(""),
     [group, setGroup] = useState(""),
     [archived, setArchived] = useState(false);
@@ -145,11 +150,27 @@ export function Dashboard({
           Preview links are private.
         </p>
       )}
+      {locked && (
+        <div className="note lockedNote">
+          <p>
+            <strong>Your codes are locked.</strong> Your plan has ended, for
+            example after a refund. Each code still opens the last link you
+            saved.
+          </p>
+          {(state.sales || 0) >= 10 && (
+            <button className="btn lime" onClick={() => buy(10)}>
+              Unlock with Starter, $19 once
+            </button>
+          )}
+        </div>
+      )}
       <div className="actions wrap">
-        <a className="btn lime" href="#dynamic">
-          <Plus />
-          New code
-        </a>
+        {!locked && (
+          <a className="btn lime" href="#dynamic">
+            <Plus />
+            New code
+          </a>
+        )}
         <button
           className="btn"
           disabled={!state.codes.length}
@@ -274,9 +295,13 @@ export function Dashboard({
               <ChartNoAxesColumn />
               {c.hits} {c.hits === 1 ? "scan" : "scans"}
             </button>
-            <button className="btn" onClick={() => select(c, "edit")}>
-              <Pencil />
-              Edit
+            <button
+              className="btn"
+              disabled={locked}
+              onClick={() => select(c, "edit")}
+            >
+              {locked ? <Lock /> : <Pencil />}
+              {locked ? "Locked" : "Edit"}
             </button>
             <button
               className="btn"
@@ -295,6 +320,7 @@ export function Dashboard({
             </button>
             <button
               className="btn"
+              disabled={locked}
               title="Duplicate code"
               aria-label="Duplicate code"
               onClick={() => select(c, "duplicate")}
@@ -303,6 +329,7 @@ export function Dashboard({
             </button>
             <button
               className="btn"
+              disabled={locked}
               title={archived ? "Restore code" : "Archive code"}
               aria-label={archived ? "Restore code" : "Archive code"}
               onClick={() => select(c, "archive")}

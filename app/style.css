@@ -1518,6 +1518,15 @@ form .fields .tick,
 .note > svg {
   vertical-align: -4px;
 }
+.lockedNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+}
+.lockedNote p {
+  flex: 1 1 320px;
+}
 .verify {
   display: grid;
   gap: 32px;

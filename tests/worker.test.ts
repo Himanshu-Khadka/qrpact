@@ -689,6 +689,32 @@ test("purchase consent, upgrade credit, refund and sign out everywhere", async (
   await call("logoutall", {}, first);
   assert.equal((await state()).account, null);
 });
+test("a full refund locks edited codes on their last saved link", async () => {
+  const { call, env, login, scan } = setup(),
+    cookie = await login("refunded@example.org", 10);
+  const { id } = await (await call("create", design, cookie)).json();
+  const edit = (target: string) => call("edit", { id, target }, cookie);
+  assert.equal((await edit("https://example.org/new")).status, 200);
+  const state = async () => (await call("state", undefined, cookie)).json();
+  Object.assign(env, stripeKeys);
+  await stripeEvent(env, "charge.refunded", {
+    payment_intent: (await state()).orders[0].id,
+    refunded: true,
+    amount_refunded: 1900,
+  });
+  const after = await state();
+  assert.equal(after.account.plan, 0);
+  assert.equal(after.codes[0].target, "https://example.org/new");
+  const refused = await edit("https://example.org/later");
+  assert.equal(refused.status, 403);
+  assert.match((await refused.json()).error, /locked/);
+  assert.equal(
+    (await scan(id)).headers.get("location"),
+    "https://example.org/new",
+  );
+  await call("checkout", { plan: 10 }, cookie);
+  assert.equal((await edit("https://example.org/later")).status, 200);
+});
 test("production API only accepts the dashboard origin and never returns a demo OTP", async () => {
   const { env } = setup();
   const post = (app: string, from: string) =>

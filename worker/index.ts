@@ -388,7 +388,13 @@ async function api(req: Request, e: Env, action: string, demo: boolean) {
     expect(code, "QR code not found.", 404);
     return json(await openDetails(e, code.id));
   }
-  expect(a.plan, "Choose a plan first.", 403);
+  expect(
+    a.plan,
+    action === "create"
+      ? "Choose a plan to make editable codes."
+      : "Your plan has ended, so this code is locked. Get a plan to change it.",
+    403,
+  );
   await quota(e, "changes" + a.email, 500);
   if (action === "archive") {
     const result = await stmt(

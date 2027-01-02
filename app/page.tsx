@@ -692,6 +692,7 @@ export default function Home() {
                   account={() => modal("account")}
                   state={state}
                   select={select}
+                  buy={buy}
                   domain={() => {
                     setHost(account.domain || "");
                     setDns(undefined);
